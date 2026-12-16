@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+
+# subscription_id   = "00000000-0000-0000-0000-000000000000"
+environment         = "prod"
+location            = "centralindia"
+
+# az ad signed-in-user show --query "{name:userPrincipalName, id:id}"
+sql_admin_login     = "you@example.com"
+sql_admin_object_id = "00000000-0000-0000-0000-000000000000"
+
+budget_amount       = 500                    # in your billing currency (INR for an Indian subscription)
+budget_start_date   = "2026-12-01T00:00:00Z" # first day of the current month
+alert_emails        = ["you@example.com"]

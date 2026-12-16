@@ -1,0 +1,6 @@
+# Copy to backend.hcl (git-ignored) after running scripts/bootstrap-tfstate.sh
+resource_group_name  = "rg-gstbill-tfstate"
+storage_account_name = "stgstbilltfstateXXXXX"
+container_name       = "tfstate"
+key                  = "prod.terraform.tfstate"
+use_azuread_auth     = true

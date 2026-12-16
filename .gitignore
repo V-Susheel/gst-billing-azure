@@ -1,0 +1,48 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+backend.hcl
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraform.tfstate.lock.info
+tfplan*
+
+# Node
+node_modules/
+dist/
+build/
+coverage/
+*.log
+
+# Azure Functions local settings (contain connection info)
+local.settings.json
+.azure/
+
+# Env and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Real business data must never be committed
+*.xlsm
+*.xlsx
+!api/templates/*.xlsx
+exports/
+real-data/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
