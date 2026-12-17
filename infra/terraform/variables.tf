@@ -51,7 +51,7 @@ variable "sql_admin_object_id" {
 variable "budget_amount" {
   description = "Monthly budget for the resource group, in the subscription's billing currency."
   type        = number
-  default     = 500
+  default     = 8
 }
 
 variable "budget_start_date" {
@@ -73,4 +73,20 @@ variable "tags" {
   description = "Extra tags applied to every resource."
   type        = map(string)
   default     = {}
+}
+
+variable "functions_location" {
+  description = "Region for the Flex Consumption Function App (must support Flex Consumption)."
+  type        = string
+  default     = "centralindia"
+}
+
+variable "allowed_user_object_ids" {
+  description = "Entra object IDs of the only people allowed to use the app (the owner and the admin). See ADR 0004."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.allowed_user_object_ids) > 0 && alltrue([for id in var.allowed_user_object_ids : can(regex("^[0-9a-fA-F-]{36}$", id))])
+    error_message = "List at least one valid Entra object ID."
+  }
 }

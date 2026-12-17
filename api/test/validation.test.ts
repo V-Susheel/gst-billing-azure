@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { documentSchema, fiscalYearOf } from '../src/lib/validation';
+
+const valid = {
+  firmId: 1,
+  partyId: 1,
+  docType: 'INV',
+  docDate: '2026-12-16',
+  taxMode: 'GST',
+  showDiscount: true,
+  billToText: 'Example Pharma Pvt Ltd\nHyderabad',
+  lines: [{ description: 'Panel meter', hsnSac: '', quantity: '4', rate: '3850', discountPct: '5', gstRate: 18 }],
+};
+
+describe('fiscalYearOf', () => {
+  it.each([
+    ['2026-12-16', '2026-27'],
+    ['2027-03-31', '2026-27'],
+    ['2027-04-01', '2027-28'],
+    ['2099-06-01', '2099-00'],
+  ])('%s -> %s', (date, fy) => expect(fiscalYearOf(date)).toBe(fy));
+});
+
+describe('documentSchema', () => {
+  it('accepts a normal invoice and treats blank HSN as none', () => {
+    const doc = documentSchema.parse(valid);
+    expect(doc.lines[0]!.hsnSac).toBeNull();
+    expect(doc.lines[0]!.unit).toBe('NOS');
+  });
+
+  it('accepts a very long description', () => {
+    const long = 'x'.repeat(1800);
+    expect(() => documentSchema.parse({ ...valid, lines: [{ ...valid.lines[0], description: long }] })).not.toThrow();
+  });
+
+  it('rejects a malformed HSN code', () => {
+    expect(() => documentSchema.parse({ ...valid, lines: [{ ...valid.lines[0], hsnSac: '12AB' }] })).toThrow(/4, 6 or 8 digits/);
+  });
+
+  it('rejects unknown tax modes and missing items', () => {
+    expect(() => documentSchema.parse({ ...valid, taxMode: 'VAT' })).toThrow();
+    expect(() => documentSchema.parse({ ...valid, lines: [] })).toThrow(/at least one item/);
+  });
+});

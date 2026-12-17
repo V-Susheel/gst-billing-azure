@@ -1,0 +1,72 @@
+import { z } from 'zod';
+import { ALLOWED_GST_RATES } from './money';
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+  .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)), 'Not a real date');
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null));
+
+export const lineSchema = z.object({
+  description: z.string().trim().min(1, 'Description is required').max(2000),
+  hsnSac: z
+    .string()
+    .trim()
+    .regex(/^(\d{4}|\d{6}|\d{8})?$/, 'HSN/SAC must be 4, 6 or 8 digits, or left blank')
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null)),
+  quantity: z.string().trim().min(1, 'Quantity is required'),
+  unit: z.string().trim().max(10).default('NOS'),
+  rate: z.string().trim().min(1, 'Rate is required'),
+  discountPct: z.string().trim().optional().nullable(),
+  gstRate: z.number().refine((r) => (ALLOWED_GST_RATES as readonly number[]).includes(r), 'Not a GST slab'),
+  itemId: z.number().int().positive().optional().nullable(),
+});
+
+export const documentSchema = z.object({
+  firmId: z.number().int().positive(),
+  partyId: z.number().int().positive(),
+  docType: z.enum(['QUO', 'PRO', 'INV']),
+  docDate: isoDate,
+  taxMode: z.enum(['GST', 'IGST']),
+  showDiscount: z.boolean(),
+  billToText: optionalText(1000),
+  shipToText: optionalText(1000),
+  poNumber: optionalText(50),
+  poDate: isoDate.optional().nullable(),
+  dcNumber: optionalText(50),
+  dcDate: isoDate.optional().nullable(),
+  notes: optionalText(1000),
+  sourceDocumentId: z.number().int().positive().optional().nullable(),
+  lines: z.array(lineSchema).min(1, 'Add at least one item').max(60, 'Too many lines for one invoice'),
+});
+
+export type DocumentInput = z.infer<typeof documentSchema>;
+
+export const searchSchema = z.object({
+  firmId: z.coerce.number().int().positive(),
+  fiscalYear: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional(),
+  docType: z.enum(['QUO', 'PRO', 'INV']).optional(),
+  q: z.string().trim().max(100).optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+});
+
+/** Indian financial year (April to March): 2026-12-16 -> "2026-27", 2027-02-01 -> "2026-27". */
+export function fiscalYearOf(isoDateString: string): string {
+  const [y, m] = isoDateString.split('-').map(Number) as [number, number];
+  const start = m >= 4 ? y : y - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+}

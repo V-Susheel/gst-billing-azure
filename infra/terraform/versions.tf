@@ -4,7 +4,11 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 4.20"
+      version = "~> 4.30" # azurerm_function_app_flex_consumption
+    }
+    azuread = {
+      source  = "hashicorp/azuread"
+      version = "~> 3.0"
     }
     # azapi is used where azurerm does not yet expose a property
     # (Azure SQL free offer: useFreeLimit / freeLimitExhaustionBehavior).

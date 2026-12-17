@@ -1,0 +1,29 @@
+{
+  "name": "gst-billing-api",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Azure Functions API for GST invoices and ledger",
+  "main": "dist/src/functions/*.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "func start"
+  },
+  "dependencies": {
+    "@azure/functions": "^4.6.0",
+    "jose": "^5.9.6",
+    "mssql": "^11.0.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/mssql": "^9.1.5",
+    "@types/node": "^20.17.10",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

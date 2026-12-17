@@ -23,8 +23,8 @@ It replaces a set of macro-enabled Excel workbooks (one per firm × quotation / 
 
 ```mermaid
 flowchart TB
-    U["Phone / laptop<br/>(installable PWA)"] --> SWA["Azure Static Web Apps<br/>(Free plan, Entra login)"]
-    SWA --> FN["Azure Functions<br/>(Flex Consumption, TypeScript)"]
+    U["Owner's laptop / phone<br/>(browser)"] --> SWA["Azure Static Web Apps<br/>(Free plan, frontend only)"]
+    U -- "Entra ID sign-in (MFA)<br/>bearer token" --> FN["Azure Functions<br/>(Flex Consumption, TypeScript)<br/>checks token, role, allow-list"]
     FN --> SQL[("Azure SQL<br/>serverless free offer")]
     FN --> BLOB[("Blob Storage<br/>Excel invoices, versioned")]
     FN -. "PDF on demand<br/>(pdfmake)" .-> U
@@ -45,14 +45,14 @@ Design decisions are recorded as ADRs in [`docs/adr/`](docs/adr).
 
 | Layer | Choice | Why |
 |---|---|---|
-| Frontend | React + Vite PWA on **Azure Static Web Apps (Free)** | Installs on a phone like an app, free hosting + SSL |
+| Frontend | React + Vite web app on **Azure Static Web Apps (Free)** | Laptop-first page that looks like the Excel invoice; free hosting + SSL |
 | API | **Azure Functions** (Flex Consumption, Node/TypeScript) | Scales to zero, monthly free grant |
 | Database | **Azure SQL Database free offer** (serverless, auto-pause) | Relational data for invoices + ledger, 32 GB free for life |
 | Files | **Azure Blob Storage** (LRS, versioning, soft delete) | Excel invoices, a few rupees per year |
 | Archive | **Google Cloud Storage** (Always Free, retention policy) | Cross-cloud archive for 72-month GST record retention |
 | IaC | **Terraform** (`azurerm` + `azapi`) | Reproducible infra; `azapi` for the SQL free-offer flags |
 | CI/CD | **GitHub Actions** with OIDC | No stored cloud secrets |
-| Security | Entra ID only auth on SQL, managed identities, no shared keys on storage | No passwords in config |
+| Security | Owner-only sign-in (Entra ID + MFA, app role, allow-list), Entra-only SQL, managed identities, no shared keys | Only the owner can open the data; no passwords in config (ADR 0004) |
 
 ## Cost (target: ₹0)
 
@@ -71,10 +71,10 @@ Guardrails: the SQL database is set to **auto-pause until next month** if the fr
 | Day | Scope | Status |
 |---|---|---|
 | 1 | Repo, architecture, ADRs, SQL schema, Terraform foundation, CI checks | ✅ |
-| 2 | Functions API: save invoice, numbering, GST calculation, amount in words | ⏳ |
+| 2 | Functions API: save invoice, numbering, GST calculation, amount in words; owner-only sign-in | ✅ |
 | 3 | Excel generation from the invoice template (ExcelJS) + Blob storage | ⏳ |
 | 4 | PDF download (pdfmake) + WhatsApp share | ⏳ |
-| 5 | PWA: create invoice screen (mobile-first) | ⏳ |
+| 5 | Web app: invoice editor laid out like the Excel sheet, invoices list | ⏳ |
 | 6 | Quotation / proforma + convert flow | ⏳ |
 | 7 | Ledger: payments, dues, opening balances | ⏳ |
 | 8 | Deploy pipeline with GitHub OIDC | ⏳ |

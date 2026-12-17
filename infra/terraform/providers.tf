@@ -14,4 +14,7 @@ provider "azurerm" {
 
 provider "azapi" {}
 
+# App registrations and role assignments in the same Entra tenant.
+provider "azuread" {}
+
 data "azurerm_client_config" "current" {}

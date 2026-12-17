@@ -27,3 +27,25 @@ output "static_web_app_api_key" {
   value       = azurerm_static_web_app.app.api_key
   sensitive   = true
 }
+
+output "function_app_name" {
+  description = "Use as FUNC_APP when running db/grants.sql."
+  value       = azurerm_function_app_flex_consumption.api.name
+}
+
+output "api_base_url" {
+  value = "https://${azurerm_function_app_flex_consumption.api.default_hostname}/api"
+}
+
+output "tenant_id" {
+  value = data.azurerm_client_config.current.tenant_id
+}
+
+output "api_client_id" {
+  value = azuread_application.api.client_id
+}
+
+output "spa_client_id" {
+  description = "Client ID for MSAL.js in the web app."
+  value       = azuread_application.spa.client_id
+}
