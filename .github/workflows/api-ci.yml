@@ -1,10 +1,8 @@
 name: api-ci
 
 on:
+  # Every PR runs this, so it can be a required check in the main-branch ruleset.
   pull_request:
-    paths:
-      - "api/**"
-      - ".github/workflows/api-ci.yml"
   push:
     branches: [main]
     paths:
@@ -27,7 +25,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: api/package-lock.json
 

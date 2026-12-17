@@ -43,7 +43,7 @@ resource "azapi_resource" "sql_database" {
 
   body = {
     sku = {
-      name     = "GP_S_Gen5"
+      name     = "GP_S_Gen5" # Azure stores capacity separately; "_2" here causes a permanent diff
       tier     = "GeneralPurpose"
       family   = "Gen5"
       capacity = 2

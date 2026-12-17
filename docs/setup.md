@@ -87,6 +87,14 @@ curl -s $API/health                 # {"status":"ok"}
 curl -s -o /dev/null -w "%{http_code}\n" $API/me   # 401: no sign-in, no data
 ```
 
+## Known gotchas (Windows / PowerShell)
+
+- Quote Terraform options whose value contains a dot: `terraform init "-backend-config=backend.hcl"`, `terraform "-chdir=..\infra\terraform" output`.
+- `az ... --query` with brackets and parentheses breaks under `cmd.exe`; use simple queries like `--query "[].name"`.
+- If your account belongs to several directories, pass `--tenant <tenant_id>` to `az login`.
+- After any apply that changes Function App settings, check `AzureWebJobsStorage` (plain, without `__`) hasn't reappeared; delete it if so.
+- The first SQL connection after idle may fail with "not currently available" while the database resumes. Retry after a minute.
+
 ## Tear down
 
 ```bash

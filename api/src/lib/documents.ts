@@ -2,6 +2,8 @@ import { calculateDocument } from './money';
 import { amountInWords } from './words';
 import { fiscalYearOf, type DocumentInput } from './validation';
 import { getPool, sql } from './db';
+import { buildInvoiceWorkbook, XLSX_MIME, type DocType, type InvoiceSheetInput } from './excel';
+import { downloadFile, invoiceBlobPath, uploadFile } from './blob';
 
 const toRupees = (paise: number) => paise / 100;
 
@@ -13,7 +15,12 @@ export interface SavedDocument {
   grandTotal: number;
   roundedTotal: number;
   amountInWords: string;
+  excel: ExcelResult;
 }
+
+export type ExcelResult =
+  | { saved: true; path: string; onePage: boolean }
+  | { saved: false; reason: string };
 
 /**
  * Saves and issues a document in one transaction: allocates the next number,
@@ -107,7 +114,18 @@ export async function createDocument(input: DocumentInput, createdBy: string): P
     }
 
     await tx.commit();
+
+    // The invoice is saved; the Excel copy is best-effort here and rebuilt on first download if this fails.
+    let excel: ExcelResult;
+    try {
+      const stored = await storeExcel(row.document_id);
+      excel = { saved: true, path: stored.path, onePage: stored.onePage };
+    } catch (err) {
+      excel = { saved: false, reason: err instanceof Error ? err.message : String(err) };
+    }
+
     return {
+      excel,
       documentId: row.document_id,
       docNo: row.doc_no,
       docNumber,
@@ -168,4 +186,126 @@ export async function searchDocuments(filter: {
               OR CAST(d.doc_number AS VARCHAR(10)) LIKE @q OR CAST(d.grand_total AS VARCHAR(20)) LIKE @q)
        ORDER BY d.doc_date DESC, d.doc_number DESC`);
   return result.recordset;
+}
+
+
+// ---------------------------------------------------------------------------
+// Excel copy (Day 3)
+// ---------------------------------------------------------------------------
+
+const dateOnly = (d: unknown): string | null => (d instanceof Date ? d.toISOString().slice(0, 10) : null);
+const decimalText = (n: unknown): string => {
+  const v = Number(n);
+  return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(3)));
+};
+
+interface StoredDocument {
+  fiscalYear: string;
+  firmCode: string;
+  excelBlobPath: string | null;
+  storedRoundedPaise: number;
+  sheet: InvoiceSheetInput;
+}
+
+/** Reads an issued document, its firm and its lines, in the shape the Excel builder needs. */
+export async function loadStoredDocument(documentId: number): Promise<StoredDocument | null> {
+  const pool = await getPool();
+  const result = await pool
+    .request()
+    .input('id', sql.BigInt, documentId)
+    .query(`
+      SELECT d.doc_type, d.doc_number, d.doc_date, d.fiscal_year, d.tax_mode, d.show_discount,
+             d.bill_to_text, d.ship_to_text, d.po_number, d.po_date, d.dc_number, d.dc_date,
+             d.grand_total, d.excel_blob_path,
+             p.name AS party_name, p.billing_address, p.gstin AS party_gstin,
+             f.code AS firm_code, f.legal_name, f.address, f.phone, f.gstin, f.bank_name, f.bank_account_no, f.bank_ifsc
+        FROM billing.documents d
+        JOIN billing.parties p ON p.party_id = d.party_id
+        JOIN billing.firms   f ON f.firm_id  = d.firm_id
+       WHERE d.document_id = @id;
+      SELECT description, hsn_sac, quantity, unit, rate, discount_pct, gst_rate
+        FROM billing.document_lines WHERE document_id = @id ORDER BY line_no;`);
+  const sets = result.recordsets as unknown as Record<string, any>[][];
+  const d = sets[0]?.[0];
+  if (!d) return null;
+
+  const billTo =
+    d.bill_to_text ??
+    [d.party_name, d.billing_address, d.party_gstin ? `GSTIN: ${d.party_gstin}` : null].filter(Boolean).join('\n');
+
+  return {
+    fiscalYear: d.fiscal_year,
+    firmCode: d.firm_code,
+    excelBlobPath: d.excel_blob_path,
+    storedRoundedPaise: Math.round(Number(d.grand_total) * 100),
+    sheet: {
+      docType: d.doc_type as DocType,
+      docNumber: d.doc_number,
+      docDate: dateOnly(d.doc_date)!,
+      firm: {
+        legalName: d.legal_name,
+        address: d.address,
+        phone: d.phone,
+        gstin: d.gstin,
+        bankName: d.bank_name,
+        bankAccountNo: d.bank_account_no,
+        bankIfsc: d.bank_ifsc,
+      },
+      billToText: billTo,
+      shipToText: d.ship_to_text,
+      poNumber: d.po_number,
+      poDate: dateOnly(d.po_date),
+      dcNumber: d.dc_number,
+      dcDate: dateOnly(d.dc_date),
+      taxMode: d.tax_mode,
+      showDiscount: Boolean(d.show_discount),
+      lines: (sets[1] ?? []).map((l) => ({
+        description: l.description,
+        hsnSac: l.hsn_sac,
+        quantity: decimalText(l.quantity),
+        rate: Number(l.rate).toFixed(2),
+        discountPct: Number(l.discount_pct) > 0 ? decimalText(l.discount_pct) : null,
+        gstRate: Number(l.gst_rate),
+      })),
+    },
+  };
+}
+
+/** Builds the Excel copy from the stored invoice, checks its totals, uploads it and records the path. */
+export async function storeExcel(documentId: number): Promise<{ path: string; data: Uint8Array; fileName: string; onePage: boolean }> {
+  const doc = await loadStoredDocument(documentId);
+  if (!doc) throw new Error(`Document ${documentId} not found`);
+
+  const book = await buildInvoiceWorkbook(doc.sheet);
+  if (book.totals.roundedTotalPaise !== doc.storedRoundedPaise) {
+    // Never publish a file whose total differs from the saved invoice.
+    throw new Error(`Excel total ${book.totals.roundedTotalPaise} does not match stored total ${doc.storedRoundedPaise}`);
+  }
+
+  const path = invoiceBlobPath(doc.firmCode, doc.fiscalYear, book.fileName);
+  await uploadFile(path, book.data, XLSX_MIME, {
+    documentid: String(documentId),
+    docno: `${doc.sheet.docType}-${doc.sheet.docNumber}`,
+  });
+
+  const pool = await getPool();
+  await pool
+    .request()
+    .input('id', sql.BigInt, documentId)
+    .input('path', sql.VarChar(300), path)
+    .query('UPDATE billing.documents SET excel_blob_path = @path WHERE document_id = @id');
+
+  return { path, data: book.data, fileName: book.fileName, onePage: book.onePage };
+}
+
+/** The stored Excel copy; rebuilt and stored if it is missing. */
+export async function getExcelFile(documentId: number): Promise<{ data: Uint8Array; fileName: string } | null> {
+  const doc = await loadStoredDocument(documentId);
+  if (!doc) return null;
+  if (doc.excelBlobPath) {
+    const existing = await downloadFile(doc.excelBlobPath);
+    if (existing) return { data: existing, fileName: doc.excelBlobPath.split('/').pop()! };
+  }
+  const stored = await storeExcel(documentId);
+  return { data: stored.data, fileName: stored.fileName };
 }

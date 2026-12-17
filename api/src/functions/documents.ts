@@ -1,7 +1,8 @@
 import { app } from '@azure/functions';
 import { secured } from '../lib/http';
 import { documentSchema, searchSchema } from '../lib/validation';
-import { createDocument, getDocument, searchDocuments } from '../lib/documents';
+import { createDocument, getDocument, getExcelFile, searchDocuments } from '../lib/documents';
+import { XLSX_MIME } from '../lib/excel';
 
 // POST /api/documents  -> save and issue a quotation, proforma or tax invoice
 app.http('createDocument', {
@@ -35,5 +36,29 @@ app.http('getDocument', {
   handler: secured(async (req) => {
     const doc = await getDocument(Number(req.params.id));
     return doc ? { jsonBody: doc } : { status: 404, jsonBody: { error: 'Invoice not found' } };
+  }),
+});
+
+// GET /api/documents/{id}/file?format=xlsx  -> download the stored Excel copy (PDF comes on Day 4)
+app.http('getDocumentFile', {
+  route: 'documents/{id:int}/file',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: secured(async (req) => {
+    const format = (req.query.get('format') ?? 'xlsx').toLowerCase();
+    if (format !== 'xlsx') {
+      return { status: 400, jsonBody: { error: 'Only format=xlsx is available for now' } };
+    }
+    const file = await getExcelFile(Number(req.params.id));
+    if (!file) return { status: 404, jsonBody: { error: 'Invoice not found' } };
+    return {
+      status: 200,
+      body: file.data,
+      headers: {
+        'Content-Type': XLSX_MIME,
+        'Content-Disposition': `attachment; filename="${file.fileName}"`,
+        'Cache-Control': 'no-store',
+      },
+    };
   }),
 });
