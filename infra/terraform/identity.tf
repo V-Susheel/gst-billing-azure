@@ -32,6 +32,9 @@ resource "azuread_application" "api" {
     allowed_member_types = ["User"]
     enabled              = true
   }
+  lifecycle {
+    ignore_changes = [identifier_uris]
+  }
 }
 
 resource "azuread_application_identifier_uri" "api" {
