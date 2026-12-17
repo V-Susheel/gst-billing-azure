@@ -46,3 +46,7 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Generated sample invoices and real firm details (never commit)
+api/test-output/
+db/local/

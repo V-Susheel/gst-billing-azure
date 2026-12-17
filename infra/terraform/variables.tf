@@ -51,7 +51,7 @@ variable "sql_admin_object_id" {
 variable "budget_amount" {
   description = "Monthly budget for the resource group, in the subscription's billing currency."
   type        = number
-  default     = 8
+  default     = 500
 }
 
 variable "budget_start_date" {

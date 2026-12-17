@@ -6,6 +6,8 @@ It replaces a set of macro-enabled Excel workbooks (one per firm × quotation / 
 
 > Built in the open, day by day. See [`docs/days/`](docs/days) for the build log.
 
+<p align="center"><img src="docs/images/sample-invoice.png" alt="Generated invoice, one A4 page (fictional data)" width="560"></p>
+
 ---
 
 ## What it does
@@ -71,15 +73,15 @@ Guardrails: the SQL database is set to **auto-pause until next month** if the fr
 | Day | Scope | Status |
 |---|---|---|
 | 1 | Repo, architecture, ADRs, SQL schema, Terraform foundation, CI checks | ✅ |
-| 2 | Functions API: save invoice, numbering, GST calculation, amount in words; owner-only sign-in | ✅ |
-| 3 | Excel generation from the invoice template (ExcelJS) + Blob storage | ⏳ |
-| 4 | PDF download (pdfmake) + WhatsApp share | ⏳ |
-| 5 | Web app: invoice editor laid out like the Excel sheet, invoices list | ⏳ |
+| 2 | Functions API: save invoice, numbering, GST maths, amount in words; owner-only sign-in | ✅ |
+| 3 | Excel copy in the original layout, one A4 page, stored in Blob Storage; download endpoint | ✅ |
+| 4 | PDF download (pdfmake), browser-safe | ⏳ |
+| 5 | Web app: invoice editor laid out like the Excel sheet, invoices list, public demo mode | ⏳ |
 | 6 | Quotation / proforma + convert flow | ⏳ |
 | 7 | Ledger: payments, dues, opening balances | ⏳ |
-| 8 | Deploy pipeline with GitHub OIDC | ⏳ |
-| 9 | Archive to GCS with Workload Identity Federation | ⏳ |
-| 10 | Monitoring, backups, restore drill, docs | ⏳ |
+| 8 | Test environment + deploy pipeline (GitHub OIDC, approval before production) | ⏳ |
+| 9 | Archive old years to GCS with Workload Identity Federation | ⏳ |
+| 10 | Monitoring, backups, restore drill, go-live | ⏳ |
 
 ## Repository layout
 

@@ -23,10 +23,26 @@ Reviewing the design with the real Excel invoice changed two things:
 - **Terraform**: Flex Consumption Function App with managed identity, CORS locked to the Static Web App, Application Insights with a daily log cap, Entra app registrations, role assignments for the allowed users only.
 - **CI**: `api-ci` runs typecheck, tests and `npm audit` on every push.
 
+## What broke during deployment (and the fixes)
+
+Unit tests were green; the first real deployment still hit five problems. Each one is now fixed in code so it can't come back.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| CI failed on `npm audit` | New high-severity advisories in `tedious` (via `mssql`) and `zod` | Upgraded to `mssql` 12 and `zod` 4; all 46 tests still pass |
+| Plan kept showing `GP_S_Gen5` -> `GP_S_Gen5_2` on the SQL database | Azure stores the SKU name and capacity separately | Use `name = "GP_S_Gen5"` + `capacity = 2` |
+| Function host "unhealthy", storage 403 `AuthenticationFailed` | The provider added a key-based `AzureWebJobsStorage` setting at creation; keys are disabled on the account | Removed it so the host uses its managed identity (`AzureWebJobsStorage__accountName`) |
+| 500 on save: `Promise.withResolvers is not a function` | `tedious` 20 needs Node 22; the app ran Node 20 | Runtime, `engines` and CI all on Node 22 |
+| Sign-in tokens stopped being issued | `azuread_application` removed the `api://` URI owned by `azuread_application_identifier_uri` | `lifecycle { ignore_changes = [identifier_uris] }` |
+
+Also: an Azure-added `hidden-link` tag on the Function App is now ignored, so `terraform plan` ends with "No changes."
+
 ## Lessons
 
 - Check plan limits before designing around a feature: "Static Web Apps has built-in auth and APIs" is true, but the useful parts (linked backends, custom auth) are Standard-only.
 - Money in integer paise from day one. Floats are fine until the first invoice that's off by ₹0.01.
+- Keep CI, local and production on the same runtime version. A security upgrade raised the minimum Node version, and only the deployed app noticed.
+- After every apply, `terraform plan` should say "No changes". Any permanent diff is a bug waiting to bite.
 
 ## Next (Day 3)
 

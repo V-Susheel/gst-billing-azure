@@ -1,10 +1,8 @@
 name: infra-ci
 
 on:
+  # Every PR runs this, so it can be a required check in the main-branch ruleset.
   pull_request:
-    paths:
-      - "infra/**"
-      - ".github/workflows/infra-ci.yml"
   push:
     branches: [main]
     paths:

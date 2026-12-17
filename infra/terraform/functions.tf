@@ -48,7 +48,7 @@ resource "azurerm_function_app_flex_consumption" "api" {
   storage_authentication_type = "SystemAssignedIdentity"
 
   runtime_name           = "node"
-  runtime_version        = "22"
+  runtime_version        = "22" # mssql 12 / tedious 20 need Node 22+ (Promise.withResolvers)
   maximum_instance_count = 10
   instance_memory_in_mb  = 2048
   https_only             = true
@@ -78,6 +78,11 @@ resource "azurerm_function_app_flex_consumption" "api" {
   }
 
   tags = local.tags
+
+  # Azure adds this tag to link the app to Application Insights
+  lifecycle {
+    ignore_changes = [tags["hidden-link: /app-insights-resource-id"]]
+  }
 }
 
 # Managed identity: read/write invoice files and its own deployment package.
