@@ -4,6 +4,7 @@ import { fiscalYearOf, type DocumentInput } from './validation';
 import { getPool, sql } from './db';
 import { buildInvoiceWorkbook, XLSX_MIME, type DocType, type InvoiceSheetInput } from './excel';
 import { downloadFile, invoiceBlobPath, uploadFile } from './blob';
+import { renderInvoicePdf } from './pdf';
 
 const toRupees = (paise: number) => paise / 100;
 
@@ -308,4 +309,19 @@ export async function getExcelFile(documentId: number): Promise<{ data: Uint8Arr
   }
   const stored = await storeExcel(documentId);
   return { data: stored.data, fileName: stored.fileName };
+}
+
+/**
+ * The PDF, drawn on demand from the saved invoice and never stored (ADR 0002).
+ * Only SQL is read; Blob Storage is not touched.
+ */
+export async function getPdfFile(documentId: number): Promise<{ data: Uint8Array; fileName: string; pages: number } | null> {
+  const doc = await loadStoredDocument(documentId);
+  if (!doc) return null;
+  const pdf = await renderInvoicePdf(doc.sheet);
+  if (pdf.totals.roundedTotalPaise !== doc.storedRoundedPaise) {
+    // Same guard as the Excel copy: never hand out a file whose total differs from the saved invoice.
+    throw new Error(`PDF total ${pdf.totals.roundedTotalPaise} does not match stored total ${doc.storedRoundedPaise}`);
+  }
+  return { data: pdf.data, fileName: pdf.fileName, pages: pdf.pages };
 }

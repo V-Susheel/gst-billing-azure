@@ -12,9 +12,9 @@ Every endpoint except `/api/health` requires a valid Entra ID token for an allow
 | GET | `/api/documents?firmId=&fiscalYear=&q=&docType=&from=&to=` | Invoices page search | Day 2 |
 | GET | `/api/documents/{id}` | Open an old invoice | Day 2 |
 | GET | `/api/documents/{id}/file?format=xlsx` | Download the stored Excel copy (rebuilt if missing) | Day 3 |
-| GET | `/api/documents/{id}/file?format=pdf` | PDF rendered on demand | Day 4 |
+| GET | `/api/documents/{id}/file?format=pdf` | PDF drawn on demand from SQL, one A4 page, never stored | Day 4 |
 | POST | `/api/payments` | Record payment received / paid | Day 7 |
-| timer | monthly | Archive old financial years to GCS | Day 9 |
+| timer | yearly, 25 Feb | Archive the previous Feb–Jan year to GCS | Day 9 |
 
 ```bash
 npm ci

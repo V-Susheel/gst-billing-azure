@@ -48,7 +48,7 @@ resource "azurerm_storage_container" "invoices" {
 }
 
 # Old versions of a file are kept for a year, then removed. Current files are never touched here;
-# moving whole financial years out is handled by the archive job (ADR 0003).
+# moving each February-to-January year out is handled by the yearly archive job (ADR 0003).
 resource "azurerm_storage_management_policy" "docs" {
   storage_account_id = azurerm_storage_account.docs.id
 

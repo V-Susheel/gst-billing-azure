@@ -1,8 +1,9 @@
 import { app } from '@azure/functions';
 import { secured } from '../lib/http';
-import { documentSchema, searchSchema } from '../lib/validation';
-import { createDocument, getDocument, getExcelFile, searchDocuments } from '../lib/documents';
+import { documentSchema, fileQuerySchema, searchSchema } from '../lib/validation';
+import { createDocument, getDocument, getExcelFile, getPdfFile, searchDocuments } from '../lib/documents';
 import { XLSX_MIME } from '../lib/excel';
+import { PDF_MIME } from '../lib/pdf-layout';
 
 // POST /api/documents  -> save and issue a quotation, proforma or tax invoice
 app.http('createDocument', {
@@ -39,25 +40,26 @@ app.http('getDocument', {
   }),
 });
 
-// GET /api/documents/{id}/file?format=xlsx  -> download the stored Excel copy (PDF comes on Day 4)
+// GET /api/documents/{id}/file?format=xlsx|pdf  -> download the stored Excel copy, or a PDF made on demand
 app.http('getDocumentFile', {
   route: 'documents/{id:int}/file',
   methods: ['GET'],
   authLevel: 'anonymous',
-  handler: secured(async (req) => {
-    const format = (req.query.get('format') ?? 'xlsx').toLowerCase();
-    if (format !== 'xlsx') {
-      return { status: 400, jsonBody: { error: 'Only format=xlsx is available for now' } };
-    }
-    const file = await getExcelFile(Number(req.params.id));
+  handler: secured(async (req, ctx) => {
+    const { format } = fileQuerySchema.parse({ format: req.query.get('format') ?? undefined });
+    const id = Number(req.params.id);
+    const file: { data: Uint8Array; fileName: string; pages?: number } | null =
+      format === 'pdf' ? await getPdfFile(id) : await getExcelFile(id);
     if (!file) return { status: 404, jsonBody: { error: 'Invoice not found' } };
+    if (file.pages && file.pages > 1) ctx.log(`PDF for document ${id} needed ${file.pages} pages`);
     return {
       status: 200,
       body: file.data,
       headers: {
-        'Content-Type': XLSX_MIME,
+        'Content-Type': format === 'pdf' ? PDF_MIME : XLSX_MIME,
         'Content-Disposition': `attachment; filename="${file.fileName}"`,
         'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
       },
     };
   }),

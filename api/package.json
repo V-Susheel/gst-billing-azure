@@ -21,11 +21,13 @@
     "exceljs": "^4.4.0",
     "jose": "^5.9.6",
     "mssql": "^12.8.6",
+    "pdfmake": "^0.3.16",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/mssql": "^12.3.2",
     "@types/node": "^20.17.10",
+    "@types/pdfmake": "^0.3.6",
     "jszip": "^3.10.2",
     "tsx": "^4.23.16",
     "typescript": "^5.7.2",

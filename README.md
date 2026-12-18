@@ -19,7 +19,7 @@ It replaces a set of macro-enabled Excel workbooks (one per firm × quotation / 
 | Files | **Excel** copy stored for every issued invoice (uses the original invoice template); **PDF** generated on demand for download/WhatsApp, never stored |
 | Ledger | Sales and purchase ledgers, payments received / paid, pending dues per party, opening balances carried across financial years |
 | Multi-firm | Several GST registrations under one login |
-| Archive | Old financial years moved to Google Cloud Storage (locked for the GST retention period), then cleaned from Azure to stay inside free tiers |
+| Archive | Once a year (February), the previous February-to-January year is moved to Google Cloud Storage (locked for the GST retention period) and cleaned from Azure to stay inside free tiers; unpaid invoices stay until settled |
 
 ## Architecture
 
@@ -30,7 +30,7 @@ flowchart TB
     FN --> SQL[("Azure SQL<br/>serverless free offer")]
     FN --> BLOB[("Blob Storage<br/>Excel invoices, versioned")]
     FN -. "PDF on demand<br/>(pdfmake)" .-> U
-    TMR["Monthly archive timer"] --> GCS[("Google Cloud Storage<br/>retention-locked archive")]
+    TMR["Yearly archive timer<br/>(25 Feb)"] --> GCS[("Google Cloud Storage<br/>retention-locked archive")]
     FN --- TMR
     GH["GitHub Actions<br/>+ Terraform"] -. deploys .-> SWA & FN & SQL & BLOB & GCS
 ```
@@ -75,12 +75,12 @@ Guardrails: the SQL database is set to **auto-pause until next month** if the fr
 | 1 | Repo, architecture, ADRs, SQL schema, Terraform foundation, CI checks | ✅ |
 | 2 | Functions API: save invoice, numbering, GST maths, amount in words; owner-only sign-in | ✅ |
 | 3 | Excel copy in the original layout, one A4 page, stored in Blob Storage; download endpoint | ✅ |
-| 4 | PDF download (pdfmake), browser-safe | ⏳ |
+| 4 | PDF download (pdfmake) in the same layout, one A4 page, never stored; browser-safe | ✅ |
 | 5 | Web app: invoice editor laid out like the Excel sheet, invoices list, public demo mode | ⏳ |
 | 6 | Quotation / proforma + convert flow | ⏳ |
 | 7 | Ledger: payments, dues, opening balances | ⏳ |
 | 8 | Test environment + deploy pipeline (GitHub OIDC, approval before production) | ⏳ |
-| 9 | Archive old years to GCS with Workload Identity Federation | ⏳ |
+| 9 | Yearly archive (Feb–Jan) to GCS with Workload Identity Federation | ⏳ |
 | 10 | Monitoring, backups, restore drill, go-live | ⏳ |
 
 ## Repository layout
