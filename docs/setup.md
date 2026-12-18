@@ -62,6 +62,7 @@ az sql server firewall-rule create -g $(terraform output -raw resource_group_nam
 
 sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -i ../../db/migrations/V001__initial_schema.sql
 sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -i ../../db/migrations/V002__invoice_layout_and_revisions.sql
+sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -b -i ../../db/migrations/V003__yearly_feb_archive.sql
 sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -i ../../db/seed/sample_data.sql   # dev only
 
 # Let the Function App's managed identity use the database (no passwords)

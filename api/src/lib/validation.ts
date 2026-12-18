@@ -64,6 +64,16 @@ export const searchSchema = z.object({
   to: isoDate.optional(),
 });
 
+/** ?format= on the download route; Excel when left out. */
+export const fileQuerySchema = z.object({
+  format: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.enum(['xlsx', 'pdf'], { error: 'format must be xlsx or pdf' }))
+    .default('xlsx'),
+});
+
 /** Indian financial year (April to March): 2026-12-16 -> "2026-27", 2027-02-01 -> "2026-27". */
 export function fiscalYearOf(isoDateString: string): string {
   const [y, m] = isoDateString.split('-').map(Number) as [number, number];

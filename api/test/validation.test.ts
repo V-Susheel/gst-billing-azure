@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentSchema, fiscalYearOf } from '../src/lib/validation';
+import { documentSchema, fileQuerySchema, fiscalYearOf } from '../src/lib/validation';
 
 const valid = {
   firmId: 1,
@@ -40,5 +40,11 @@ describe('documentSchema', () => {
   it('rejects unknown tax modes and missing items', () => {
     expect(() => documentSchema.parse({ ...valid, taxMode: 'VAT' })).toThrow();
     expect(() => documentSchema.parse({ ...valid, lines: [] })).toThrow(/at least one item/);
+  });
+
+  it('accepts xlsx or pdf downloads, Excel by default', () => {
+    expect(fileQuerySchema.parse({}).format).toBe('xlsx');
+    expect(fileQuerySchema.parse({ format: ' PDF ' }).format).toBe('pdf');
+    expect(() => fileQuerySchema.parse({ format: 'csv' })).toThrow();
   });
 });

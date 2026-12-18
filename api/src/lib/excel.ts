@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { calculateDocument, type DocumentTotals, type LineInput, type TaxMode } from './money';
 import { amountInWords } from './words';
+import { TITLES, ddmmyyyy, documentFileName, shipToOf, type InvoiceSheetInput } from './invoice';
 
 /**
  * Builds the invoice workbook in the same layout as the business's original
@@ -15,33 +16,8 @@ import { amountInWords } from './words';
  * Browser-safe: depends only on exceljs, money.ts and words.ts (used by the demo too).
  */
 
-export type DocType = 'INV' | 'QUO' | 'PRO';
-
-export interface FirmDetails {
-  legalName: string;
-  address: string; // may contain line breaks
-  phone?: string | null;
-  gstin: string;
-  bankName?: string | null;
-  bankAccountNo?: string | null;
-  bankIfsc?: string | null;
-}
-
-export interface InvoiceSheetInput {
-  docType: DocType;
-  docNumber: number;
-  docDate: string; // YYYY-MM-DD
-  firm: FirmDetails;
-  billToText: string;
-  shipToText?: string | null; // blank = same as billed to
-  poNumber?: string | null;
-  poDate?: string | null;
-  dcNumber?: string | null;
-  dcDate?: string | null;
-  taxMode: TaxMode;
-  showDiscount: boolean;
-  lines: LineInput[];
-}
+export type { DocType, FirmDetails, InvoiceSheetInput } from './invoice';
+export { documentFileName } from './invoice';
 
 export interface InvoiceWorkbook {
   data: Uint8Array;
@@ -62,12 +38,6 @@ const PT_PER_WIDTH_UNIT = 5.3;
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-const TITLES: Record<DocType, { title: string; label: string }> = {
-  INV: { title: 'GST INVOICE', label: 'Invoice' },
-  QUO: { title: 'QUOTATION', label: 'Quotation' },
-  PRO: { title: 'PROFORMA INVOICE', label: 'Proforma' },
-};
-
 // Column widths copied from the original template (Excel character units).
 const WIDTHS: Record<string, number> = {
   // D is 9.14, not 9: ExcelJS omits a width equal to its default (9), and Excel then uses 8.43.
@@ -85,16 +55,6 @@ const thin: Partial<ExcelJS.Border> = { style: 'thin' };
 const medium: Partial<ExcelJS.Border> = { style: 'medium' };
 
 const toPaise = (paise: number) => paise / 100;
-
-export function documentFileName(docType: DocType, docNumber: number): string {
-  return `${docType}-${String(docNumber).padStart(4, '0')}.xlsx`;
-}
-
-function ddmmyyyy(iso?: string | null): string {
-  if (!iso) return '';
-  const [y, m, d] = iso.split('-');
-  return `${d}.${m}.${y}`;
-}
 
 function wrappedLines(text: string, charsPerLine: number): number {
   return text
@@ -181,7 +141,7 @@ export async function buildInvoiceWorkbook(input: InvoiceSheetInput): Promise<In
   put('C10', 'Details of Receiver / Billed to:', { bold: true });
   merge('G10:M10');
   put('G10', 'Details of Consignee / Shipped to:', { bold: true });
-  const shipTo = input.shipToText?.trim() ? input.shipToText : input.billToText;
+  const shipTo = shipToOf(input);
   merge('C11:F16');
   put('C11', input.billToText, { v: 'top', h: 'left', wrap: true });
   merge('G11:M16');
