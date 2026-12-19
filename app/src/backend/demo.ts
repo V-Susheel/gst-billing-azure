@@ -10,8 +10,13 @@ import type { Backend, DocDetail, DocSummary, Firm, Item, Party, SavedDoc } from
  */
 
 const firms: Firm[] = [
-  { firm_id: 1, code: 'demo-instruments', legal_name: 'Demo Instruments', gstin: '36AAAAA0000A1Z5', state_code: '36', address: 'Plot 1, Sample Industrial Estate\nHyderabad, Telangana 500001', phone: '9000000001', bank_name: 'Sample Bank', bank_account_no: '000000000001', bank_ifsc: 'SMPL0000001' },
-  { firm_id: 2, code: 'demo-electronics', legal_name: 'Demo Electronics', gstin: '36BBBBB1111B1Z5', state_code: '36', address: 'Plot 2, Sample Industrial Estate\nHyderabad, Telangana 500001', phone: '9000000002', bank_name: 'Sample Bank', bank_account_no: '000000000002', bank_ifsc: 'SMPL0000001' },
+  { firm_id: 1, code: 'demo-instruments', legal_name: 'Demo Instruments', gstin: '36AAAAA0000A1Z5', state_code: '36', address: 'Plot 1, Sample Industrial Estate\nHyderabad, Telangana 500001', phone: '9000000001',
+    bank_accounts: [
+      { bank_account_id: 1, label: 'Sample Bank, Hyderabad', bank_name: 'Sample Bank, Hyderabad', account_no: '000000000001', ifsc: 'SMPL0000001', is_default: true },
+      { bank_account_id: 3, label: 'Example Bank, Ameerpet', bank_name: 'Example Bank, Ameerpet', account_no: '000000000099', ifsc: 'EXMP0000002', is_default: false },
+    ] },
+  { firm_id: 2, code: 'demo-electronics', legal_name: 'Demo Electronics', gstin: '36BBBBB1111B1Z5', state_code: '36', address: 'Plot 2, Sample Industrial Estate\nHyderabad, Telangana 500001', phone: '9000000002',
+    bank_accounts: [{ bank_account_id: 2, label: 'Sample Bank, Hyderabad', bank_name: 'Sample Bank, Hyderabad', account_no: '000000000002', ifsc: 'SMPL0000001', is_default: true }] },
 ];
 
 const seedParties: Party[] = [
@@ -39,9 +44,9 @@ export function sheetInput(doc: DocDetail, firm: Firm): InvoiceSheetInput {
       address: firm.address,
       phone: firm.phone,
       gstin: firm.gstin,
-      bankName: firm.bank_name,
-      bankAccountNo: firm.bank_account_no,
-      bankIfsc: firm.bank_ifsc,
+      bankName: doc.bankName || null,
+      bankAccountNo: doc.bankAccountNo || null,
+      bankIfsc: doc.bankIfsc || null,
     },
     billToText: doc.billToText,
     shipToText: doc.shipToText || null,
@@ -76,6 +81,10 @@ export function demoBackend(): Backend {
     const docNumber = counters.get(key) ?? 101;
     counters.set(key, docNumber + 1);
     const totals = calculateDocument(input.lines, input);
+    // Same rule as the API: the chosen account, or the firm's default, copied onto the invoice.
+    const firm = firms.find((f) => f.firm_id === input.firmId);
+    const account = firm?.bank_accounts.find((a) => (input.bankAccountId ? a.bank_account_id === input.bankAccountId : a.is_default));
+    if (input.bankAccountId && !account) throw new Error("Choose one of this firm's bank accounts");
     const documentId = docs.length + 1;
     const docNo = `${PREFIX[input.docType]}/${fy}/${String(docNumber).padStart(4, '0')}`;
     docs.push({
@@ -96,6 +105,10 @@ export function demoBackend(): Backend {
       dcNumber: input.dcNumber ?? '',
       dcDate: input.dcDate ?? '',
       status: 'ISSUED',
+      bankAccountId: account?.bank_account_id ?? null,
+      bankName: account?.bank_name ?? '',
+      bankAccountNo: account?.account_no ?? '',
+      bankIfsc: account?.ifsc ?? '',
       grandTotal: totals.roundedTotalPaise / 100,
       lines: input.lines.map((l) => ({
         description: l.description,

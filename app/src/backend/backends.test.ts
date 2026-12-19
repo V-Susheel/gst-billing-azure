@@ -18,6 +18,21 @@ describe('demo backend', () => {
     expect((await b.search({ firmId: 1, q: 'sample labs' })).every((r) => r.party_name === 'Sample Labs LLP')).toBe(true);
   });
 
+  it('prints the chosen bank account, or the default one, and remembers it on the invoice', async () => {
+    const b = demoBackend();
+    const base = {
+      firmId: 1, partyId: 1, docType: 'INV' as const, docDate: '2026-12-18', taxMode: 'GST' as const, showDiscount: false,
+      billToText: 'Example Pharma', shipToText: null, poNumber: null, poDate: null, dcNumber: null, dcDate: null,
+      notes: null, sourceDocumentId: null,
+      lines: [{ description: 'Item', hsnSac: null, quantity: '1', unit: 'NOS', rate: '100', discountPct: null, gstRate: 18, itemId: null }],
+    };
+    const byDefault = await b.getDocument((await b.createDocument({ ...base, bankAccountId: null })).documentId);
+    expect(byDefault).toMatchObject({ bankAccountId: 1, bankAccountNo: '000000000001' });
+    const chosen = await b.getDocument((await b.createDocument({ ...base, bankAccountId: 3 })).documentId);
+    expect(chosen).toMatchObject({ bankAccountId: 3, bankName: 'Example Bank, Ameerpet', bankIfsc: 'EXMP0000002' });
+    await expect(b.createDocument({ ...base, bankAccountId: 2 })).rejects.toThrow(/bank accounts/); // firm 2's account
+  });
+
   it('refuses a duplicate GSTIN, like the database does', async () => {
     const b = demoBackend();
     await expect(b.createParty({ name: 'Copy', gstin: '36CCCCC2222C1Z5', stateCode: null, billingAddress: null, shippingAddress: null, phone: null } as never))
@@ -56,9 +71,10 @@ describe('live backend', () => {
       document_id: 4, doc_no: 'INV/2026-27/0104', doc_number: 104, doc_type: 'INV', doc_date: '2026-12-16T00:00:00.000Z',
       firm_id: 1, party_id: 1, party_name: 'Example Pharma', tax_mode: 'GST', show_discount: true, bill_to_text: 'X',
       ship_to_text: null, po_number: null, po_date: null, dc_number: null, dc_date: null, status: 'ISSUED',
+      bank_account_id: 7, bank_name: 'Sample Bank', bank_account_no: '0001', bank_ifsc: 'SMPL0000001',
       lines: [{ description: 'Meter', hsn_sac: null, quantity: 2.5, unit: 'NOS', rate: 3850, discount_pct: 0, gst_rate: 18, item_id: null }],
     });
-    expect(d).toMatchObject({ docDate: '2026-12-16', shipToText: '', poDate: '' });
+    expect(d).toMatchObject({ docDate: '2026-12-16', shipToText: '', poDate: '', bankAccountId: 7, bankIfsc: 'SMPL0000001' });
     expect(d.lines[0]).toMatchObject({ quantity: '2.5', rate: '3850.00', discountPct: '', hsnSac: '' });
   });
 });

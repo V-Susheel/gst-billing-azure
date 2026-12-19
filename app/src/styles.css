@@ -157,3 +157,8 @@ table.results { width: 100%; border-collapse: collapse; }
 @media print {
   .topbar, .toolbar, .banner, .options, .del { display: none; }
 }
+.loading { max-width: 1120px; margin: 24px auto; color: var(--muted); }
+.hint { margin: 0; font-size: 13px; color: var(--muted); }
+.dialog select { border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; font-weight: 400; }
+.bank-pick { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; color: var(--ink); font-weight: 600; }
+.bank-pick select { width: auto; max-width: 100%; font-weight: 400; }

@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { applyItem, billToFor, emptyLine, liveTotals, newDraft, taxModeFor, toDocumentInput, type Draft } from './draft';
 import type { Firm, Item, Party } from './types';
 
-const firm = { firm_id: 1, state_code: '36' } as Firm;
+const firm = {
+  firm_id: 1, state_code: '36',
+  bank_accounts: [
+    { bank_account_id: 5, label: 'B', bank_name: 'B', account_no: '2', ifsc: 'SMPL0000001', is_default: false },
+    { bank_account_id: 4, label: 'A', bank_name: 'A', account_no: '1', ifsc: 'SMPL0000001', is_default: true },
+  ],
+} as Firm;
 const local: Party = { party_id: 1, name: 'Example Pharma', gstin: '36CCCCC2222C1Z5', state_code: '36', billing_address: 'Hyderabad', shipping_address: null, phone: null };
 const outside: Party = { ...local, party_id: 2, gstin: '29DDDDD3333D1Z5', state_code: '29' };
 
@@ -25,6 +31,14 @@ describe('invoice draft', () => {
     const { totals } = liveTotals(filled());
     expect(totals?.roundedTotalPaise).toBe(2469700); // ₹ 24,697 — same figure as the API tests
     expect(totals?.cgstPaise).toBe(188370);
+  });
+
+  it("starts a new invoice with the firm's default bank account and sends the choice", () => {
+    expect(newDraft('INV', firm).bankAccountId).toBe(4);
+    const d = filled();
+    d.bankAccountId = 5;
+    const r = toDocumentInput(d, 1);
+    expect('input' in r && r.input.bankAccountId).toBe(5);
   });
 
   it('picks CGST + SGST for the same state and IGST for another', () => {

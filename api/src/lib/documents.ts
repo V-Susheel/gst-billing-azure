@@ -2,6 +2,7 @@ import { calculateDocument } from './money';
 import { amountInWords } from './words';
 import { fiscalYearOf, type DocumentInput } from './validation';
 import { getPool, sql } from './db';
+import { HttpError } from './http';
 import { buildInvoiceWorkbook, XLSX_MIME, type DocType, type InvoiceSheetInput } from './excel';
 import { downloadFile, invoiceBlobPath, uploadFile } from './blob';
 import { renderInvoicePdf } from './pdf';
@@ -37,6 +38,18 @@ export async function createDocument(input: DocumentInput, createdBy: string): P
   const tx = new sql.Transaction(pool);
   await tx.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
   try {
+    // The bank account printed on the invoice: the one chosen, or the firm's default.
+    const bank = await new sql.Request(tx)
+      .input('firm_id', sql.Int, input.firmId)
+      .input('bank_account_id', sql.Int, input.bankAccountId ?? null)
+      .query<{ bank_account_id: number; bank_name: string; account_no: string; ifsc: string }>(`
+        SELECT TOP (1) bank_account_id, bank_name, account_no, ifsc
+          FROM billing.firm_bank_accounts
+         WHERE firm_id = @firm_id AND is_active = 1
+           AND (bank_account_id = @bank_account_id OR (@bank_account_id IS NULL AND is_default = 1))`);
+    const account = bank.recordset[0] ?? null;
+    if (input.bankAccountId && !account) throw new HttpError(400, "Choose one of this firm's bank accounts");
+
     const seq = await new sql.Request(tx)
       .input('firm_id', sql.Int, input.firmId)
       .input('doc_type', sql.Char(3), input.docType)
@@ -71,18 +84,25 @@ export async function createDocument(input: DocumentInput, createdBy: string): P
       .input('round_off', sql.Decimal(6, 2), toRupees(totals.roundOffPaise))
       .input('grand_total', sql.Decimal(14, 2), toRupees(totals.roundedTotalPaise))
       .input('amount_in_words', sql.NVarChar(300), words)
-      .input('created_by', sql.NVarChar(200), createdBy).query<{ document_id: number; doc_no: string }>(`
+      .input('created_by', sql.NVarChar(200), createdBy)
+      .input('bank_account_id', sql.Int, account?.bank_account_id ?? null)
+      .input('bank_name', sql.NVarChar(100), account?.bank_name ?? null)
+      .input('bank_account_no', sql.VarChar(30), account?.account_no ?? null)
+      .input('bank_ifsc', sql.Char(11), account?.ifsc ?? null)
+      .query<{ document_id: number; doc_no: string }>(`
         INSERT billing.documents (
           firm_id, party_id, doc_type, fiscal_year, doc_number, doc_date, status, source_document_id,
           bill_to_text, ship_to_text, po_number, po_date, dc_number, dc_date, notes, show_discount, tax_mode,
           gross_amount, discount_amount, taxable_amount, cgst_amount, sgst_amount, igst_amount,
-          round_off, grand_total, amount_in_words, created_by, issued_at)
+          round_off, grand_total, amount_in_words, created_by, issued_at,
+          bank_account_id, bank_name, bank_account_no, bank_ifsc)
         OUTPUT INSERTED.document_id, INSERTED.doc_no
         VALUES (
           @firm_id, @party_id, @doc_type, @fiscal_year, @doc_number, @doc_date, 'ISSUED', @source_document_id,
           @bill_to_text, @ship_to_text, @po_number, @po_date, @dc_number, @dc_date, @notes, @show_discount, @tax_mode,
           @gross_amount, @discount_amount, @taxable_amount, @cgst_amount, @sgst_amount, @igst_amount,
-          @round_off, @grand_total, @amount_in_words, @created_by, SYSUTCDATETIME())`);
+          @round_off, @grand_total, @amount_in_words, @created_by, SYSUTCDATETIME(),
+          @bank_account_id, @bank_name, @bank_account_no, @bank_ifsc)`);
 
     const row = header.recordset[0];
     if (!row) throw new Error('Insert returned no row');
@@ -219,10 +239,15 @@ export async function loadStoredDocument(documentId: number): Promise<StoredDocu
              d.bill_to_text, d.ship_to_text, d.po_number, d.po_date, d.dc_number, d.dc_date,
              d.grand_total, d.excel_blob_path,
              p.name AS party_name, p.billing_address, p.gstin AS party_gstin,
-             f.code AS firm_code, f.legal_name, f.address, f.phone, f.gstin, f.bank_name, f.bank_account_no, f.bank_ifsc
+             f.code AS firm_code, f.legal_name, f.address, f.phone, f.gstin,
+             -- The account saved on the invoice; older rows fall back to the firm's default account.
+             COALESCE(d.bank_name, a.bank_name, f.bank_name) AS bank_name,
+             COALESCE(d.bank_account_no, a.account_no, f.bank_account_no) AS bank_account_no,
+             COALESCE(d.bank_ifsc, a.ifsc, f.bank_ifsc) AS bank_ifsc
         FROM billing.documents d
         JOIN billing.parties p ON p.party_id = d.party_id
         JOIN billing.firms   f ON f.firm_id  = d.firm_id
+        LEFT JOIN billing.firm_bank_accounts a ON a.firm_id = d.firm_id AND a.is_default = 1
        WHERE d.document_id = @id;
       SELECT description, hsn_sac, quantity, unit, rate, discount_pct, gst_rate
         FROM billing.document_lines WHERE document_id = @id ORDER BY line_no;`);

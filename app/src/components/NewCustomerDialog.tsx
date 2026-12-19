@@ -1,15 +1,24 @@
 import { useState } from 'react';
 import { partySchema } from '@shared/validation';
+import { stateName, statesForPicker } from '@shared/states';
 import { ApiError } from '../backend/live';
 import type { Backend, Party } from '../types';
 
 /** Adds a customer without leaving the invoice. The state comes from the GSTIN when there is one. */
-export function NewCustomerDialog({ backend, onCancel, onCreated }: { backend: Backend; onCancel: () => void; onCreated: (p: Party) => void }) {
-  const [form, setForm] = useState({ name: '', gstin: '', stateCode: '', billingAddress: '', shippingAddress: '', phone: '' });
+interface Props {
+  backend: Backend;
+  /** The firm's own state, preselected for unregistered customers (most are local). */
+  homeStateCode: string;
+  onCancel: () => void;
+  onCreated: (p: Party) => void;
+}
+
+export function NewCustomerDialog({ backend, homeStateCode, onCancel, onCreated }: Props) {
+  const [form, setForm] = useState({ name: '', gstin: '', stateCode: homeStateCode, billingAddress: '', shippingAddress: '', phone: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
   const hasGstin = form.gstin.trim().length > 0;
 
   async function submit(e: React.FormEvent) {
@@ -40,9 +49,14 @@ export function NewCustomerDialog({ backend, onCancel, onCreated }: { backend: B
         <label>GSTIN <small>(leave empty if unregistered)</small>
           <input value={form.gstin} onChange={set('gstin')} maxLength={15} placeholder="36ABCDE1234F1Z5" style={{ textTransform: 'uppercase' }} />{err('gstin')}
         </label>
-        {!hasGstin && (
-          <label>State code <small>(e.g. 36 Telangana, 29 Karnataka)</small>
-            <input value={form.stateCode} onChange={set('stateCode')} maxLength={2} inputMode="numeric" />{err('stateCode')}
+        {hasGstin ? (
+          /^\d{2}/.test(form.gstin.trim()) && <p className="hint">State: {stateName(form.gstin.trim().slice(0, 2))} (from the GSTIN)</p>
+        ) : (
+          <label>State
+            <select value={form.stateCode} onChange={set('stateCode')}>
+              {statesForPicker(homeStateCode).map((s) => <option key={s.code} value={s.code}>{s.name} ({s.code})</option>)}
+            </select>
+            {err('stateCode')}
           </label>
         )}
         <label>Billing address<textarea rows={3} value={form.billingAddress} onChange={set('billingAddress')} maxLength={500} /></label>

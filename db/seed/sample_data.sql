@@ -26,3 +26,16 @@ VALUES
 -- Continue numbering from where the old Excel files stopped (example: next invoice is 101)
 INSERT billing.doc_sequences (firm_id, doc_type, fiscal_year, next_number)
 SELECT firm_id, 'INV', '2026-27', 101 FROM billing.firms WHERE code = 'demo-instruments';
+
+-- Bank accounts (needs V004): each demo firm's account as its default, plus a second one for
+-- Demo Instruments to show the bank choice on the invoice page.
+INSERT billing.firm_bank_accounts (firm_id, label, bank_name, account_no, ifsc, is_default, sort_order)
+SELECT f.firm_id, LEFT(f.bank_name, 60), f.bank_name, f.bank_account_no, f.bank_ifsc, 1, 1
+  FROM billing.firms f
+ WHERE f.code LIKE 'demo-%' AND f.bank_account_no IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM billing.firm_bank_accounts a WHERE a.firm_id = f.firm_id);
+
+INSERT billing.firm_bank_accounts (firm_id, label, bank_name, account_no, ifsc, is_default, sort_order)
+SELECT firm_id, N'Example Bank, Ameerpet', N'Example Bank, Ameerpet', '000000000099', 'EXMP0000002', 0, 2
+  FROM billing.firms WHERE code = 'demo-instruments'
+   AND NOT EXISTS (SELECT 1 FROM billing.firm_bank_accounts a WHERE a.account_no = '000000000099');
