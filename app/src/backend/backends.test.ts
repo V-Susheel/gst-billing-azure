@@ -1,0 +1,64 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { demoBackend } from './demo';
+import { ApiError, liveBackend, toDetail } from './live';
+
+describe('demo backend', () => {
+  it('numbers invoices per firm and year, starting after the sample ones', async () => {
+    const b = demoBackend();
+    const before = await b.search({ firmId: 1 });
+    const saved = await b.createDocument({
+      firmId: 1, partyId: 1, docType: 'INV', docDate: before[0]!.doc_date, taxMode: 'GST', showDiscount: false,
+      billToText: 'Example Pharma', shipToText: null, poNumber: null, poDate: null, dcNumber: null, dcDate: null,
+      notes: null, sourceDocumentId: null,
+      lines: [{ description: 'Item', hsnSac: null, quantity: '1', unit: 'NOS', rate: '100', discountPct: null, gstRate: 18, itemId: null }],
+    });
+    expect(saved.docNumber).toBe(before.length + 101);
+    expect(saved.roundedTotal).toBe(118);
+    expect((await b.search({ firmId: 2 })).length).toBe(0);
+    expect((await b.search({ firmId: 1, q: 'sample labs' })).every((r) => r.party_name === 'Sample Labs LLP')).toBe(true);
+  });
+
+  it('refuses a duplicate GSTIN, like the database does', async () => {
+    const b = demoBackend();
+    await expect(b.createParty({ name: 'Copy', gstin: '36CCCCC2222C1Z5', stateCode: null, billingAddress: null, shippingAddress: null, phone: null } as never))
+      .rejects.toThrow(/already exists/);
+  });
+});
+
+describe('live backend', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('waits and retries while the database wakes up, then carries on', async () => {
+    const waking: boolean[] = [];
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'DB_WAKING' }), { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'DB_WAKING' }), { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([{ firm_id: 1 }]), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const b = liveBackend({ baseUrl: 'https://api.example/api', token: async () => 't0k', onWaking: (w) => waking.push(w), retryDelayMs: 1 });
+    expect(await b.firms()).toEqual([{ firm_id: 1 }]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[0]![1].headers.Authorization).toBe('Bearer t0k');
+    expect(waking).toEqual([true, true, false]);
+  });
+
+  it('passes field errors from a 400 to the page', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'Please check', fields: [{ path: 'docDate', message: 'Use YYYY-MM-DD' }] }), { status: 400 })));
+    const b = liveBackend({ baseUrl: 'https://api.example/api', token: async () => 't' });
+    const err = await b.me().catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.fields).toEqual([{ path: 'docDate', message: 'Use YYYY-MM-DD' }]);
+  });
+
+  it('maps a saved document from the database row', () => {
+    const d = toDetail({
+      document_id: 4, doc_no: 'INV/2026-27/0104', doc_number: 104, doc_type: 'INV', doc_date: '2026-12-16T00:00:00.000Z',
+      firm_id: 1, party_id: 1, party_name: 'Example Pharma', tax_mode: 'GST', show_discount: true, bill_to_text: 'X',
+      ship_to_text: null, po_number: null, po_date: null, dc_number: null, dc_date: null, status: 'ISSUED',
+      lines: [{ description: 'Meter', hsn_sac: null, quantity: 2.5, unit: 'NOS', rate: 3850, discount_pct: 0, gst_rate: 18, item_id: null }],
+    });
+    expect(d).toMatchObject({ docDate: '2026-12-16', shipToText: '', poDate: '' });
+    expect(d.lines[0]).toMatchObject({ quantity: '2.5', rate: '3850.00', discountPct: '', hsnSac: '' });
+  });
+});

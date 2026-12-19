@@ -11,7 +11,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --dir test",
     "start": "func start"
   },
   "dependencies": {
@@ -26,12 +26,12 @@
   },
   "devDependencies": {
     "@types/mssql": "^12.3.2",
-    "@types/node": "^20.17.10",
+    "@types/node": "^22.20.8",
     "@types/pdfmake": "^0.3.6",
     "jszip": "^3.10.2",
     "tsx": "^4.23.16",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "exceljs": {

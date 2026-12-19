@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentSchema, fileQuerySchema, fiscalYearOf } from '../src/lib/validation';
+import { documentSchema, fileQuerySchema, fiscalYearOf, partySchema } from '../src/lib/validation';
 
 const valid = {
   firmId: 1,
@@ -46,5 +46,12 @@ describe('documentSchema', () => {
     expect(fileQuerySchema.parse({}).format).toBe('xlsx');
     expect(fileQuerySchema.parse({ format: ' PDF ' }).format).toBe('pdf');
     expect(() => fileQuerySchema.parse({ format: 'csv' })).toThrow();
+  });
+
+  it('takes a customer\'s state from the GSTIN, or asks for it when there is none', () => {
+    expect(partySchema.parse({ name: 'Sample Labs', gstin: '29ddddd3333d1z5' })).toMatchObject({ gstin: '29DDDDD3333D1Z5', stateCode: '29' });
+    expect(partySchema.parse({ name: 'Walk-in', gstin: '', stateCode: '36' })).toMatchObject({ gstin: null, stateCode: '36' });
+    expect(() => partySchema.parse({ name: 'Walk-in' })).toThrow(/State code is required/);
+    expect(() => partySchema.parse({ name: 'Bad', gstin: '36ABC' })).toThrow(/GSTIN should look like/);
   });
 });

@@ -96,6 +96,12 @@ describe('invoice PDF', () => {
     expect(texts(definition(sample))).toContain('Disc%');
   });
 
+  it('leaves no empty header line when the address is one line', () => {
+    const all = texts(definition({ ...sample, firm: { ...sample.firm, address: 'Plot 1, Sample Estate, Hyderabad' } }));
+    const i = all.indexOf('Plot 1, Sample Estate, Hyderabad');
+    expect(all[i + 1]).toBe('MOBILE NO. 90000 00000');
+  });
+
   it('labels quotations and proformas', () => {
     expect(texts(definition({ ...sample, docType: 'QUO' }))).toContain('QUOTATION');
     expect(texts(definition({ ...sample, docType: 'PRO' }))).toContain('Proforma No.');

@@ -52,6 +52,37 @@ export const documentSchema = z.object({
 
 export type DocumentInput = z.infer<typeof documentSchema>;
 
+/** GSTIN: 2-digit state code, PAN (5 letters, 4 digits, 1 letter), entity number, 'Z', check character. */
+export const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+export const partySchema = z
+  .object({
+    name: z.string().trim().min(1, 'Name is required').max(200),
+    gstin: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(new RegExp(`^(${GSTIN_PATTERN.source.slice(1, -1)})?$`), 'GSTIN should look like 36ABCDE1234F1Z5, or be left blank')
+      .optional()
+      .nullable()
+      .transform((v) => (v ? v : null)),
+    stateCode: z.string().trim().regex(/^\d{2}$/, 'State code is 2 digits, e.g. 36 for Telangana').optional().nullable(),
+    billingAddress: optionalText(500),
+    shippingAddress: optionalText(500),
+    phone: optionalText(20),
+  })
+  .transform((p, ctx) => {
+    // The state comes from the GSTIN when there is one; unregistered customers need it given.
+    const stateCode = p.gstin ? p.gstin.slice(0, 2) : (p.stateCode ?? null);
+    if (!stateCode) {
+      ctx.addIssue({ code: 'custom', path: ['stateCode'], message: 'State code is required when there is no GSTIN' });
+      return z.NEVER;
+    }
+    return { ...p, stateCode };
+  });
+
+export type PartyInput = z.infer<typeof partySchema>;
+
 export const searchSchema = z.object({
   firmId: z.coerce.number().int().positive(),
   fiscalYear: z

@@ -101,17 +101,21 @@ export async function buildInvoiceWorkbook(input: InvoiceSheetInput): Promise<In
   ws.getRow(1).height = 26.2;
 
   const addressLines = input.firm.address.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  // Rows 2–5 hold the address, mobile and GSTIN. Empty lines (e.g. a one-line address) are
+  // skipped and the unused rows at the end are made thin, so there's no gap in the middle.
   const headerLines = [
-    addressLines[0] ?? '',
-    addressLines.slice(1).join(', '),
-    input.firm.phone ? `MOBILE NO. ${input.firm.phone}` : '',
-    `GSTIN NO. ${input.firm.gstin}`,
-  ];
-  headerLines.forEach((text, i) => {
+    { text: addressLines[0] ?? '', bold: false, fontName: 'Calibri' },
+    { text: addressLines.slice(1).join(', '), bold: false, fontName: 'Calibri' },
+    { text: input.firm.phone ? `MOBILE NO. ${input.firm.phone}` : '', bold: true, fontName: 'Times New Roman' },
+    { text: `GSTIN NO. ${input.firm.gstin}`, bold: true, fontName: 'Calibri' },
+  ].filter((l) => l.text);
+  for (let i = 0; i < 4; i++) {
     const r = 2 + i;
     merge(`C${r}:M${r}`);
-    put(`C${r}`, text, { h: 'center', bold: i >= 2, fontName: i === 2 ? 'Times New Roman' : 'Calibri' });
-  });
+    const line = headerLines[i];
+    if (line) put(`C${r}`, line.text, { h: 'center', bold: line.bold, fontName: line.fontName });
+    else ws.getRow(r).height = 4;
+  }
   ws.getRow(6).height = 10.5;
 
   merge('B7:M7');

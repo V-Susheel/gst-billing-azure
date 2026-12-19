@@ -78,15 +78,46 @@ In the portal: SQL database → Overview should show **Free offer applied**, and
 
 ## 7. Deploy and test the API
 
+Publish with production packages only (no test tools). From the repo root, in PowerShell:
+
+```powershell
+.\api\scripts\publish-api.ps1 -FunctionApp (terraform "-chdir=infra\terraform" output -raw function_app_name)
+```
+
+Then check it:
+
 ```bash
-cd ../../api
-npm ci && npm test && npm run build
-func azure functionapp publish "$(terraform -chdir=../infra/terraform output -raw function_app_name)"
+cd api
 
 API=$(terraform -chdir=../infra/terraform output -raw api_base_url)
 curl -s $API/health                 # {"status":"ok"}
 curl -s -o /dev/null -w "%{http_code}\n" $API/me   # 401: no sign-in, no data
 ```
+
+## 8. Build and deploy the web page
+
+Create `app/.env.production.local` (git-ignored) from `app/.env.example`, using `terraform output`
+for `tenant_id`, `spa_client_id`, `api_client_id` and `api_base_url`. Then, from `app/`:
+
+```powershell
+npm ci; npm test; npm run build
+$token = terraform "-chdir=..\infra\terraform" output -raw static_web_app_api_key
+npx @azure/static-web-apps-cli deploy .\dist --deployment-token $token --env production
+Remove-Variable token
+```
+
+The public demo goes to its own site and needs no settings:
+
+```powershell
+npm run build:demo
+$token = terraform "-chdir=..\infra\terraform" output -raw demo_site_api_key
+npx @azure/static-web-apps-cli deploy .\dist --deployment-token $token --env production
+Remove-Variable token
+```
+
+To run the page on your PC against the real API, put the same values in `app/.env.development.local`,
+add `dev_cors_origins = ["http://localhost:5173"]` to `terraform.tfvars`, apply, and run `npm run dev`.
+Remove the origin again when you're done.
 
 ## Known gotchas (Windows / PowerShell)
 
@@ -94,7 +125,9 @@ curl -s -o /dev/null -w "%{http_code}\n" $API/me   # 401: no sign-in, no data
 - `az ... --query` with brackets and parentheses breaks under `cmd.exe`; use simple queries like `--query "[].name"`.
 - If your account belongs to several directories, pass `--tenant <tenant_id>` to `az login`.
 - After any apply that changes Function App settings, check `AzureWebJobsStorage` (plain, without `__`) hasn't reappeared; delete it if so.
-- The first SQL connection after idle may fail with "not currently available" while the database resumes. Retry after a minute.
+- The first SQL connection after idle may fail with "not currently available" while the database resumes. The API answers `503` with `code: DB_WAKING` and the web page retries by itself; from PowerShell, retry after a minute.
+- `Invoke-RestMethod` in Windows PowerShell 5 passes a JSON list down the pipe as one object: save it to a variable first (`$docs = Invoke-RestMethod …; $docs | Select-Object …`).
+- `/api/documents/{id}` takes the document ID (the row number), not the invoice number.
 
 ## Tear down
 

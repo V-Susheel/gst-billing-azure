@@ -30,6 +30,7 @@ local.settings.json
 .env
 .env.*
 !.env.example
+!app/.env.demo
 *.pem
 *.key
 

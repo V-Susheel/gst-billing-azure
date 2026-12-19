@@ -49,3 +49,13 @@ output "spa_client_id" {
   description = "Client ID for MSAL.js in the web app."
   value       = azuread_application.spa.client_id
 }
+
+output "demo_site_hostname" {
+  value = one(azurerm_static_web_app.demo[*].default_host_name)
+}
+
+output "demo_site_api_key" {
+  description = "Deployment token for the public demo site."
+  value       = one(azurerm_static_web_app.demo[*].api_key)
+  sensitive   = true
+}
