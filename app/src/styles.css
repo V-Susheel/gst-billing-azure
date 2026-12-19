@@ -162,3 +162,13 @@ table.results { width: 100%; border-collapse: collapse; }
 .dialog select { border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; font-weight: 400; }
 .bank-pick { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; color: var(--ink); font-weight: 600; }
 .bank-pick select { width: auto; max-width: 100%; font-weight: 400; }
+button.danger { color: var(--danger); border-color: #e3a8a2; }
+button.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
+.notice { max-width: 1120px; margin: 0 auto 10px; padding: 8px 12px; border-radius: 6px; background: #f1f4f7; font-size: 14px; }
+.notice.cancelled { background: var(--danger-bg); color: var(--danger); }
+.notice.editing { background: #fff4ce; display: flex; flex-direction: column; gap: 6px; }
+.notice.editing label { display: flex; flex-direction: column; gap: 3px; font-weight: 600; }
+.notice.editing input { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-weight: 400; }
+.history-table { width: 100%; border-collapse: collapse; margin-top: 8px; background: #fff; }
+.history-table th, .history-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line-light); }
+.history-table .num { text-align: right; }

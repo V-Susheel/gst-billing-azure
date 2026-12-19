@@ -3,6 +3,7 @@ import { ALLOWED_GST_RATES, formatINR } from '@shared/money';
 import { amountInWords } from '@shared/words';
 import { TITLES, ddmmyyyy } from '@shared/invoice';
 import type { DocType } from '@shared/invoice';
+import { fiscalYearOf } from '@shared/validation';
 import { ApiError } from '../backend/live';
 import { saveFile } from '../download';
 import {
@@ -10,9 +11,15 @@ import {
   toDocumentInput, type Draft, type DraftLine, type FieldErrors,
 } from '../draft';
 import { NewCustomerDialog } from '../components/NewCustomerDialog';
-import type { Backend, DocDetail, DocRef, FileFormat, Firm, Item, Party } from '../types';
+import { CancelDialog } from '../components/CancelDialog';
+import { History } from '../components/History';
+import type { Backend, DocDetail, FileFormat, Firm, Item, Party } from '../types';
 
-export type EditorStart = { kind: 'new' } | { kind: 'view'; doc: DocDetail } | { kind: 'copy'; doc: DocDetail };
+export type EditorStart =
+  | { kind: 'new' }
+  | { kind: 'view'; doc: DocDetail }
+  | { kind: 'copy'; doc: DocDetail }
+  | { kind: 'convert'; doc: DocDetail; to: DocType };
 
 interface Props {
   backend: Backend;
@@ -23,47 +30,65 @@ interface Props {
   onPartiesChanged: () => Promise<void>;
   onNew: () => void;
   onCopy: (doc: DocDetail) => void;
+  onConvert: (doc: DocDetail, to: DocType) => void;
 }
 
 const DOC_TYPES: DocType[] = ['INV', 'QUO', 'PRO'];
+/** Which documents can be made from which; the API checks the same rule. */
+const CONVERT_TO: Record<DocType, DocType[]> = { QUO: ['PRO', 'INV'], PRO: ['INV'], INV: [] };
 
-/** The invoice editor, laid out like the Excel sheet: letterhead, details, item grid, totals. */
-export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesChanged, onNew, onCopy }: Props) {
+/** A new document started from an earlier one: today's date, no PO/DC, same items and bank. */
+function draftCopy(doc: DocDetail, firm: Firm, docType: DocType = doc.docType): Draft {
+  const d = draftFrom(doc);
+  d.docType = docType;
+  d.docDate = todayIso();
+  d.poNumber = d.poDate = d.dcNumber = d.dcDate = '';
+  d.lines.push(emptyLine());
+  if (!firm.bank_accounts.some((a) => a.bank_account_id === d.bankAccountId)) d.bankAccountId = defaultBankId(firm);
+  return d;
+}
+
+/**
+ * The invoice editor, laid out like the Excel sheet: letterhead, details, item grid, totals.
+ * Modes: compose (new, copy, convert), view (a saved document, read-only) and edit (changing it).
+ */
+export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesChanged, onNew, onCopy, onConvert }: Props) {
+  const [doc, setDoc] = useState<DocDetail | null>(start.kind === 'view' ? start.doc : null);
+  const [mode, setMode] = useState<'compose' | 'view' | 'edit'>(start.kind === 'view' ? 'view' : 'compose');
   const [draft, setDraft] = useState<Draft>(() => {
     if (start.kind === 'new') return newDraft('INV', firm);
-    const d = draftFrom(start.doc);
-    if (start.kind === 'copy') {
-      d.docDate = todayIso();
-      d.poNumber = d.poDate = d.dcNumber = d.dcDate = '';
-      d.lines.push(emptyLine());
-      // Keep the same bank account if the firm still uses it.
-      if (!firm.bank_accounts.some((a) => a.bank_account_id === d.bankAccountId)) d.bankAccountId = defaultBankId(firm);
-    }
-    return d;
+    if (start.kind === 'view') return draftFrom(start.doc);
+    if (start.kind === 'convert') return { ...draftCopy(start.doc, firm, start.to), sourceDocumentId: start.doc.documentId };
+    return draftCopy(start.doc, firm);
   });
-  const [saved, setSaved] = useState<(DocRef & { docNo: string }) | null>(
-    start.kind === 'view' ? { documentId: start.doc.documentId, docType: start.doc.docType, docNumber: start.doc.docNumber, docNo: start.doc.docNo } : null,
-  );
+  const [changeReason, setChangeReason] = useState('');
   const [attempted, setAttempted] = useState(false); // show field errors only after the first Save
   const [serverErrors, setServerErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'invalid'; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [addingCustomer, setAddingCustomer] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [customerText, setCustomerText] = useState(() =>
     start.kind === 'new' ? '' : (parties.find((p) => p.party_id === start.doc.partyId)?.name ?? start.doc.partyName),
   );
-  const readOnly = saved !== null;
+  const readOnly = mode === 'view';
+  const cancelled = doc?.status === 'CANCELLED';
   const { title, label } = TITLES[draft.docType];
   const calc = useMemo(() => liveTotals(draft), [draft]);
   // After a Save attempt, errors follow the typing: fixing a field clears its message at once.
   const errors = useMemo<FieldErrors>(() => {
     if (!attempted) return serverErrors;
     const r = toDocumentInput(draft, firm.firm_id);
-    return { ...serverErrors, ...('errors' in r ? r.errors : {}) };
-  }, [attempted, draft, firm.firm_id, serverErrors]);
+    const found: FieldErrors = { ...serverErrors, ...('errors' in r ? r.errors : {}) };
+    // An edited document keeps its number, and the number belongs to one financial year.
+    if (mode === 'edit' && doc && draft.docDate && fiscalYearOf(draft.docDate) !== fiscalYearOf(doc.docDate)) {
+      found.docDate ??= `Keep the date within FY ${fiscalYearOf(doc.docDate)}`;
+    }
+    return found;
+  }, [attempted, draft, firm.firm_id, serverErrors, mode, doc]);
 
-  // Warn before leaving with an unsaved invoice.
+  // Warn before leaving with unsaved changes.
   useEffect(() => {
     if (!dirty || readOnly) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -103,20 +128,35 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
     update({ partyId: party.party_id, billToText: billToFor(party), shipToText: shipToFor(party), taxMode: taxModeFor(firm, party) });
   };
 
+  /** Shows a saved document read-only, freshly loaded. */
+  async function showSaved(documentId: number, text: string) {
+    const fresh = await backend.getDocument(documentId);
+    setDoc(fresh);
+    setDraft(draftFrom(fresh));
+    setMode('view');
+    setDirty(false);
+    setAttempted(false);
+    setChangeReason('');
+    setMessage({ kind: 'ok', text });
+  }
+
   async function save() {
     setMessage(null);
     setAttempted(true);
     const result = toDocumentInput(draft, firm.firm_id);
-    if ('errors' in result) {
+    if ('errors' in result || Object.keys(errors).length) {
       setMessage({ kind: 'invalid', text: 'Please check the fields marked in red.' });
       return;
     }
     setBusy('save');
     try {
-      const s = await backend.createDocument(result.input);
-      setSaved({ documentId: s.documentId, docType: draft.docType, docNumber: s.docNumber, docNo: s.docNo });
-      setDirty(false);
-      setMessage({ kind: 'ok', text: `Saved ${s.docNo} for ₹ ${formatINR(Math.round(s.roundedTotal * 100))}.` });
+      if (mode === 'edit' && doc) {
+        const r = await backend.updateDocument(doc.documentId, result.input, doc.revision, changeReason.trim() || null);
+        await showSaved(doc.documentId, `Changes saved to ${doc.docNo} (version ${r.revision}). The earlier version is kept in the history.`);
+      } else {
+        const s = await backend.createDocument(result.input);
+        await showSaved(s.documentId, `Saved ${s.docNo} for ₹ ${formatINR(Math.round(s.roundedTotal * 100))}.`);
+      }
     } catch (err) {
       if (err instanceof ApiError && err.fields.length) {
         setServerErrors(Object.fromEntries(err.fields.map((f) => [f.path, f.message])));
@@ -127,11 +167,39 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
     }
   }
 
+  function startEdit() {
+    if (!doc) return;
+    const d = draftFrom(doc);
+    d.lines.push(emptyLine());
+    setDraft(d);
+    setMode('edit');
+    setMessage(null);
+  }
+
+  function discardEdit() {
+    if (!doc) return;
+    if (dirty && !window.confirm('Discard your changes?')) return;
+    setDraft(draftFrom(doc));
+    setCustomerText(parties.find((p) => p.party_id === doc.partyId)?.name ?? doc.partyName);
+    setMode('view');
+    setDirty(false);
+    setAttempted(false);
+    setServerErrors({});
+    setMessage(null);
+  }
+
+  async function confirmCancel(reason: string) {
+    if (!doc) return;
+    await backend.cancelDocument(doc.documentId, reason, doc.revision);
+    setCancelling(false);
+    await showSaved(doc.documentId, `${doc.docNo} is cancelled. Its number stays used and its files are marked CANCELLED.`);
+  }
+
   async function download(format: FileFormat) {
-    if (!saved) return;
+    if (!doc) return;
     setBusy(format);
     try {
-      const file = await backend.downloadFile(saved, format);
+      const file = await backend.downloadFile(doc, format);
       saveFile(file.blob, file.fileName);
     } catch (err) {
       setMessage({ kind: 'error', text: err instanceof Error ? err.message : 'Download failed. Please try again.' });
@@ -143,17 +211,21 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
   const err = (key: string) => (errors[key] ? <span className="field-error">{errors[key]}</span> : null);
   const t = calc.totals;
   const discount = draft.showDiscount;
-  const addressLines = firm.address.split(/\r?\n/).filter((s) => s.trim());
+  // A saved document shows the letterhead it was issued with; a new one, the firm's current details.
+  const head = doc ? doc.letterhead : { legalName: firm.legal_name, address: firm.address, phone: firm.phone, gstin: firm.gstin };
+  const addressLines = head.address.split(/\r?\n/).filter((s) => s.trim());
+  const source = start.kind === 'convert' ? start.doc : null;
 
   return (
     <div className="editor">
       <div className="toolbar">
-        {!readOnly && (
+        {mode !== 'view' && (
           <button className="primary" onClick={save} disabled={busy !== null}>
-            {busy === 'save' ? 'Saving…' : `Save ${label.toLowerCase()}`}
+            {busy === 'save' ? 'Saving…' : mode === 'edit' ? 'Save changes' : `Save ${label.toLowerCase()}`}
           </button>
         )}
-        {readOnly && (
+        {mode === 'edit' && <button onClick={discardEdit} disabled={busy !== null}>Discard changes</button>}
+        {mode === 'view' && doc && (
           <>
             <button className="primary" onClick={() => download('pdf')} disabled={busy !== null}>
               {busy === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}
@@ -161,9 +233,14 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
             <button onClick={() => download('xlsx')} disabled={busy !== null}>
               {busy === 'xlsx' ? 'Preparing Excel…' : 'Download Excel'}
             </button>
-            <button onClick={async () => onCopy(await backend.getDocument(saved.documentId))} disabled={busy !== null}>
-              Copy as new
-            </button>
+            {!cancelled && <button onClick={startEdit} disabled={busy !== null}>Edit</button>}
+            {!cancelled && CONVERT_TO[doc.docType].map((to) => (
+              <button key={to} onClick={() => onConvert(doc, to)} disabled={busy !== null}>
+                Make {TITLES[to].label.toLowerCase()}
+              </button>
+            ))}
+            <button onClick={() => onCopy(doc)} disabled={busy !== null}>Copy as new</button>
+            {!cancelled && <button className="danger" onClick={() => setCancelling(true)} disabled={busy !== null}>Cancel {TITLES[doc.docType].label.toLowerCase()}</button>}
             <button onClick={onNew}>New invoice</button>
           </>
         )}
@@ -172,17 +249,44 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
         )}
       </div>
 
+      {cancelled && doc && (
+        <div className="notice cancelled">
+          <b>Cancelled</b> on {ddmmyyyy(doc.cancelledAt.slice(0, 10))}{doc.cancelledBy ? ` by ${doc.cancelledBy}` : ''}: {doc.cancelReason}
+        </div>
+      )}
+      {mode === 'edit' && doc && (
+        <div className="notice editing">
+          Editing {doc.docNo}. The number stays the same; the current version is kept in the history when you save.
+          <label>Reason for the change (optional)
+            <input value={changeReason} maxLength={300} onChange={(e) => setChangeReason(e.target.value)} placeholder="e.g. customer asked to correct the quantity" />
+          </label>
+        </div>
+      )}
+      {source && mode === 'compose' && (
+        <div className="notice">
+          Making {draft.docType === 'INV' ? 'an invoice' : `a ${TITLES[draft.docType].label.toLowerCase()}`} from {source.docNo}.
+          It gets its own number when saved and stays linked to {source.docNo}.
+        </div>
+      )}
+      {mode === 'view' && doc && (doc.sourceDocNo || doc.convertedTo) && (
+        <div className="notice">
+          {doc.sourceDocNo && <>Made from {doc.sourceDocNo}. </>}
+          {doc.convertedTo && <>Converted to {doc.convertedTo}.</>}
+        </div>
+      )}
+      {mode === 'view' && doc && doc.revision > 1 && <History backend={backend} doc={doc} />}
+
       <fieldset className="sheet" disabled={readOnly}>
         {/* Letterhead, as on the printed invoice */}
         <div className="letterhead">
-          <div className="firm-name">{firm.legal_name.toUpperCase()}</div>
+          <div className="firm-name">{head.legalName.toUpperCase()}</div>
           {addressLines.map((l) => <div key={l}>{l}</div>)}
-          {firm.phone && <div className="serif bold">MOBILE NO. {firm.phone}</div>}
-          <div className="bold">GSTIN NO. {firm.gstin}</div>
+          {head.phone && <div className="serif bold">MOBILE NO. {head.phone}</div>}
+          <div className="bold">GSTIN NO. {head.gstin}</div>
         </div>
         <div className="doc-title">
-          {readOnly ? (
-            title
+          {mode !== 'compose' ? (
+            `${title}${cancelled ? ' (CANCELLED)' : ''}`
           ) : (
             <select aria-label="Document type" value={draft.docType} onChange={(e) => update({ docType: e.target.value as DocType })}>
               {DOC_TYPES.map((d) => <option key={d} value={d}>{TITLES[d].title}</option>)}
@@ -191,7 +295,7 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
         </div>
 
         <div className="meta">
-          <label>{label} No.<span className="value">{saved ? saved.docNumber : <em>given on save</em>}</span></label>
+          <label>{label} No.<span className="value">{doc ? doc.docNumber : <em>given on save</em>}</span></label>
           <label>PO No.<input value={draft.poNumber} maxLength={50} onChange={(e) => update({ poNumber: e.target.value })} /></label>
           <label>DC No.<input value={draft.dcNumber} maxLength={50} onChange={(e) => update({ dcNumber: e.target.value })} /></label>
           <label>{label} Date<DateField value={draft.docDate} readOnly={readOnly} onChange={(v) => update({ docDate: v })} />{err('docDate')}</label>
@@ -226,7 +330,7 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
           </div>
           <div>
             <div className="party-head"><b>Details of Consignee / Shipped to:</b></div>
-            <textarea rows={4} value={draft.shipToText} placeholder="Leave empty if the same as Billed to"
+            <textarea rows={4} value={draft.shipToText} placeholder={readOnly ? '' : 'Leave empty if the same as Billed to'}
               onChange={(e) => update({ shipToText: e.target.value })} aria-label="Shipped to" />
           </div>
         </div>
@@ -309,7 +413,7 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
               readOnly={readOnly}
               value={draft.bankAccountId}
               onChange={(id) => update({ bankAccountId: id })}
-              issued={start.kind === 'view' ? start.doc : null}
+              issued={mode === 'view' ? doc : null}
             />
             {err('bankAccountId')}
           </div>
@@ -325,6 +429,10 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
           </table>
         </div>
       </fieldset>
+
+      {cancelling && doc && (
+        <CancelDialog docNo={doc.docNo} label={TITLES[doc.docType].label} onCancel={() => setCancelling(false)} onConfirm={confirmCancel} />
+      )}
 
       {addingCustomer && (
         <NewCustomerDialog

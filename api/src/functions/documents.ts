@@ -1,7 +1,9 @@
 import { app } from '@azure/functions';
 import { secured } from '../lib/http';
-import { documentSchema, fileQuerySchema, searchSchema } from '../lib/validation';
-import { createDocument, getDocument, getExcelFile, getPdfFile, searchDocuments } from '../lib/documents';
+import { cancelSchema, documentEditSchema, documentSchema, fileQuerySchema, searchSchema } from '../lib/validation';
+import {
+  cancelDocument, createDocument, getDocument, getExcelFile, getPdfFile, listRevisions, searchDocuments, updateDocument,
+} from '../lib/documents';
 import { XLSX_MIME } from '../lib/excel';
 import { PDF_MIME } from '../lib/pdf-layout';
 
@@ -63,4 +65,40 @@ app.http('getDocumentFile', {
       },
     };
   }),
+});
+
+// PUT /api/documents/{id}  -> change a saved document; the previous version is kept
+app.http('updateDocument', {
+  route: 'documents/{id:int}',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: secured(async (req, ctx, user) => {
+    const { expectedRevision, changeReason, ...input } = documentEditSchema.parse(await req.json());
+    const id = Number(req.params.id);
+    const result = await updateDocument(id, input, expectedRevision, user.username || user.oid, changeReason ?? null);
+    ctx.log(`Document ${id} changed to revision ${result.revision} by ${user.oid}`);
+    return { jsonBody: result };
+  }),
+});
+
+// POST /api/documents/{id}/cancel  -> cancel; the number stays used and the files say CANCELLED
+app.http('cancelDocument', {
+  route: 'documents/{id:int}/cancel',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: secured(async (req, ctx, user) => {
+    const { reason, expectedRevision } = cancelSchema.parse(await req.json());
+    const id = Number(req.params.id);
+    const result = await cancelDocument(id, reason, expectedRevision, user.username || user.oid);
+    ctx.log(`Document ${id} cancelled by ${user.oid}`);
+    return { jsonBody: result };
+  }),
+});
+
+// GET /api/documents/{id}/revisions  -> change history
+app.http('listRevisions', {
+  route: 'documents/{id:int}/revisions',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: secured(async (req) => ({ jsonBody: await listRevisions(Number(req.params.id)) })),
 });

@@ -74,22 +74,31 @@ VALUES
 UPDATE @firms SET gstin = UPPER(gstin);
 UPDATE @banks SET ifsc = UPPER(ifsc);
 
--- ---------- Checks: stop before changing anything if a row looks wrong ----------
-IF EXISTS (SELECT 1 FROM @firms WHERE code NOT LIKE '[a-z0-9]%' OR code LIKE '%[^a-z0-9-]%')
-    THROW 50010, 'code: use lowercase letters, digits and dashes only', 1;
-IF EXISTS (SELECT 1 FROM @firms WHERE gstin NOT LIKE '[0-9][0-9][A-Z][A-Z][A-Z][A-Z][A-Z][0-9][0-9][0-9][0-9][A-Z][1-9A-Z]Z[0-9A-Z]')
-    THROW 50011, 'gstin: a GSTIN looks like 36ABCDE1234F1Z5 (capital letters)', 1;
-IF EXISTS (SELECT 1 FROM @firms WHERE LEFT(gstin, 2) <> state_code)
-    THROW 50012, 'state_code must equal the first two digits of the GSTIN', 1;
-IF EXISTS (SELECT 1 FROM @banks WHERE ifsc NOT LIKE '[A-Z][A-Z][A-Z][A-Z]0[A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]')
-    THROW 50013, 'ifsc: an IFSC looks like SBIN0001234 (4 letters, 0, 6 letters or digits)', 1;
+-- ---------- Checks: stop before changing anything if a row looks wrong; the message names the row ----------
+DECLARE @bad NVARCHAR(1000);
+SET @bad = (SELECT STRING_AGG(code, ', ') FROM @firms WHERE code NOT LIKE '[a-z0-9]%' OR code LIKE '%[^a-z0-9-]%' COLLATE Latin1_General_BIN);
+IF @bad IS NOT NULL BEGIN SET @bad = CONCAT(N'code: use lowercase letters, digits and dashes only: ', @bad); THROW 50010, @bad, 1; END
+
+SET @bad = (SELECT STRING_AGG(CONCAT(code, ' (', gstin, ')'), ', ') FROM @firms
+             WHERE gstin NOT LIKE '[0-9][0-9][A-Z][A-Z][A-Z][A-Z][A-Z][0-9][0-9][0-9][0-9][A-Z][1-9A-Z]Z[0-9A-Z]');
+IF @bad IS NOT NULL BEGIN SET @bad = CONCAT(N'gstin: a GSTIN looks like 36ABCDE1234F1Z5: ', @bad); THROW 50011, @bad, 1; END
+
+SET @bad = (SELECT STRING_AGG(CONCAT(code, ' (GSTIN starts ', LEFT(gstin, 2), ', state_code ', state_code, ')'), ', ')
+              FROM @firms WHERE LEFT(gstin, 2) <> state_code);
+IF @bad IS NOT NULL BEGIN SET @bad = CONCAT(N'state_code must equal the first two digits of the GSTIN: ', @bad); THROW 50012, @bad, 1; END
+
+SET @bad = (SELECT STRING_AGG(CONCAT(code, ' ', label, ' (', ifsc, ')'), ', ') FROM @banks
+             WHERE ifsc NOT LIKE '[A-Z][A-Z][A-Z][A-Z]0[A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]');
+IF @bad IS NOT NULL BEGIN SET @bad = CONCAT(N'ifsc: an IFSC looks like SBIN0001234 (4 letters, 0, 6 letters or digits): ', @bad); THROW 50013, @bad, 1; END
 IF EXISTS (SELECT 1 FROM @firms WHERE legal_name LIKE N'%LEGAL NAME%' OR gstin LIKE '%XXXXX%')
     OR EXISTS (SELECT 1 FROM @banks WHERE ifsc LIKE 'XXXX%')
     THROW 50014, 'Replace the example rows with the real firm and bank details first', 1;
-IF EXISTS (SELECT 1 FROM @banks b WHERE NOT EXISTS (SELECT 1 FROM @firms f WHERE f.code = b.code))
-    THROW 50015, 'A bank account row uses a firm code that is not in the firms list', 1;
-IF EXISTS (SELECT 1 FROM @firms f WHERE (SELECT COUNT(*) FROM @banks b WHERE b.code = f.code AND b.is_default = 1) <> 1)
-    THROW 50016, 'Each firm needs exactly one bank account with is_default = 1', 1;
+SET @bad = (SELECT STRING_AGG(b.code, ', ') FROM @banks b WHERE NOT EXISTS (SELECT 1 FROM @firms f WHERE f.code = b.code));
+IF @bad IS NOT NULL BEGIN SET @bad = CONCAT(N'A bank account row uses a firm code that is not in the firms list: ', @bad); THROW 50015, @bad, 1; END
+
+SET @bad = (SELECT STRING_AGG(f.code, ', ') FROM @firms f
+             WHERE (SELECT COUNT(*) FROM @banks b WHERE b.code = f.code AND b.is_default = 1) <> 1);
+IF @bad IS NOT NULL BEGIN SET @bad = CONCAT(N'Each firm needs exactly one bank account with is_default = 1: ', @bad); THROW 50016, @bad, 1; END
 
 BEGIN TRANSACTION;
 

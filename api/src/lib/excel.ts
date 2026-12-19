@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import { calculateDocument, type DocumentTotals, type LineInput, type TaxMode } from './money';
 import { amountInWords } from './words';
-import { TITLES, ddmmyyyy, documentFileName, shipToOf, type InvoiceSheetInput } from './invoice';
+import { TITLES, ddmmyyyy, documentFileName, shipToOf, titleOf, type InvoiceSheetInput } from './invoice';
 
 /**
  * Builds the invoice workbook in the same layout as the business's original
@@ -64,7 +64,7 @@ function wrappedLines(text: string, charsPerLine: number): number {
 
 export async function buildInvoiceWorkbook(input: InvoiceSheetInput): Promise<InvoiceWorkbook> {
   const totals = calculateDocument(input.lines, { taxMode: input.taxMode, showDiscount: input.showDiscount });
-  const { title, label } = TITLES[input.docType];
+  const { label } = TITLES[input.docType];
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'gst-billing-azure';
@@ -119,7 +119,7 @@ export async function buildInvoiceWorkbook(input: InvoiceSheetInput): Promise<In
   ws.getRow(6).height = 10.5;
 
   merge('B7:M7');
-  put('B7', title, { bold: true, size: 18, fontName: 'Times New Roman', h: 'center' });
+  put('B7', titleOf(input), { bold: true, size: 18, fontName: 'Times New Roman', h: 'center' });
   ws.getRow(7).height = 25.5;
 
   put('C8', `${label} No.`, { bold: true, h: 'right' });

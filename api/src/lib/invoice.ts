@@ -33,7 +33,13 @@ export interface InvoiceSheetInput {
   taxMode: TaxMode;
   showDiscount: boolean;
   lines: LineInput[];
+  /** Printed as "… (CANCELLED)" in the title. */
+  cancelled?: boolean;
 }
+
+/** The title row: GST INVOICE, QUOTATION, … with (CANCELLED) when cancelled. */
+export const titleOf = (input: Pick<InvoiceSheetInput, 'docType' | 'cancelled'>) =>
+  `${TITLES[input.docType].title}${input.cancelled ? ' (CANCELLED)' : ''}`;
 
 export const TITLES: Record<DocType, { title: string; label: string }> = {
   INV: { title: 'GST INVOICE', label: 'Invoice' },

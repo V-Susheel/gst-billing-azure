@@ -79,7 +79,7 @@ Guardrails: the SQL database is set to **auto-pause until next month** if the fr
 | 3 | Excel copy in the original layout, one A4 page, stored in Blob Storage; download endpoint | ✅ |
 | 4 | PDF download (pdfmake) in the same layout, one A4 page, never stored; browser-safe | ✅ |
 | 5 | Web app: invoice editor laid out like the Excel sheet, invoices list, public demo mode | ✅ |
-| 6 | Quotation / proforma + convert flow | ⏳ |
+| 6 | Real firms and bank accounts, edit with history, cancel, quotation → proforma → invoice | ✅ |
 | 7 | Ledger: payments, dues, opening balances | ⏳ |
 | 8 | Test environment + deploy pipeline (GitHub OIDC, approval before production) | ⏳ |
 | 9 | Yearly archive (Feb–Jan) to GCS with Workload Identity Federation | ⏳ |

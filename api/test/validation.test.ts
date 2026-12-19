@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentSchema, fileQuerySchema, fiscalYearOf, partySchema } from '../src/lib/validation';
+import { cancelSchema, documentEditSchema, documentSchema, fileQuerySchema, fiscalYearOf, partySchema } from '../src/lib/validation';
 
 const valid = {
   firmId: 1,
@@ -54,5 +54,11 @@ describe('documentSchema', () => {
     expect(() => partySchema.parse({ name: 'Walk-in' })).toThrow(/Choose the state/);
     expect(() => partySchema.parse({ name: 'Walk-in', stateCode: '25' })).toThrow(/Choose a state from the list/); // 25 is no longer used
     expect(() => partySchema.parse({ name: 'Bad', gstin: '36ABC' })).toThrow(/GSTIN should look like/);
+  });
+
+  it('needs the revision a change was based on, and a reason to cancel', () => {
+    expect(() => cancelSchema.parse({ reason: ' ', expectedRevision: 1 })).toThrow(/short reason/);
+    expect(cancelSchema.parse({ reason: ' Wrong customer ', expectedRevision: 2 })).toEqual({ reason: 'Wrong customer', expectedRevision: 2 });
+    expect(() => documentEditSchema.parse({ expectedRevision: 0 })).toThrow();
   });
 });

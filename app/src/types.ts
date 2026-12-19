@@ -81,6 +81,19 @@ export interface DocDetail {
   dcNumber: string;
   dcDate: string;
   status: string;
+  /** Goes up by one with every change; sent back with a change so two edits can't overwrite each other. */
+  revision: number;
+  updatedBy: string;
+  updatedAt: string;
+  cancelledAt: string;
+  cancelledBy: string;
+  cancelReason: string;
+  sourceDocumentId: number | null;
+  /** The quotation/proforma this was made from, and what was made from it. */
+  sourceDocNo: string;
+  convertedTo: string;
+  /** The firm's details as printed when the document was issued. */
+  letterhead: { legalName: string; address: string; phone: string | null; gstin: string };
   /** The bank account printed on this document, as it was when issued. */
   bankAccountId: number | null;
   bankName: string;
@@ -107,6 +120,14 @@ export interface SearchFilter {
 
 export type FileFormat = 'xlsx' | 'pdf';
 
+export interface Revision {
+  revision: number;
+  changed_by: string;
+  changed_at: string;
+  reason: string | null;
+  grand_total: number | null;
+}
+
 /** Enough to fetch and name a document's file. */
 export interface DocRef {
   documentId: number;
@@ -123,6 +144,9 @@ export interface Backend {
   createParty(input: PartyInput): Promise<Party>;
   items(): Promise<Item[]>;
   createDocument(input: DocumentInput): Promise<SavedDoc>;
+  updateDocument(id: number, input: DocumentInput, expectedRevision: number, changeReason: string | null): Promise<{ revision: number }>;
+  cancelDocument(id: number, reason: string, expectedRevision: number): Promise<{ revision: number }>;
+  revisions(id: number): Promise<Revision[]>;
   search(filter: SearchFilter): Promise<DocSummary[]>;
   getDocument(id: number): Promise<DocDetail>;
   downloadFile(doc: DocRef, format: FileFormat): Promise<{ blob: Blob; fileName: string }>;

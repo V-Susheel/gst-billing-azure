@@ -66,6 +66,11 @@ describe('buildInvoiceWorkbook', () => {
     expect(book.fileName).toBe('INV-0101.xlsx');
   });
 
+  it('marks a cancelled document in the title', async () => {
+    const { ws } = await open({ ...sample, cancelled: true });
+    expect(ws.getCell('B7').value).toBe('GST INVOICE (CANCELLED)');
+  });
+
   it('leaves no gap in the header when the address is one line', async () => {
     const { ws } = await open({ ...sample, firm: { ...sample.firm, address: 'Plot 1, Sample Estate, Hyderabad' } });
     expect(ws.getCell('C2').value).toBe('Plot 1, Sample Estate, Hyderabad');

@@ -171,6 +171,7 @@ function Shell({ backend, auth, user, waking }: { backend: Backend; auth: Auth |
             onPartiesChanged={reloadParties}
             onNew={() => open({ page: 'editor', start: { kind: 'new' } })}
             onCopy={(doc) => open({ page: 'editor', start: { kind: 'copy', doc } })}
+            onConvert={(doc, to) => open({ page: 'editor', start: { kind: 'convert', doc, to } })}
           />
         )}
         {firm && view.page === 'list' && (

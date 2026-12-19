@@ -55,6 +55,17 @@ export const documentSchema = z.object({
 
 export type DocumentInput = z.infer<typeof documentSchema>;
 
+/** PUT /documents/{id}: the whole document again, plus the revision it was opened at. */
+export const documentEditSchema = documentSchema.extend({
+  expectedRevision: z.number().int().positive(),
+  changeReason: optionalText(300),
+});
+
+export const cancelSchema = z.object({
+  reason: z.string().trim().min(3, 'Give a short reason for cancelling').max(300),
+  expectedRevision: z.number().int().positive(),
+});
+
 /** GSTIN: 2-digit state code, PAN (5 letters, 4 digits, 1 letter), entity number, 'Z', check character. */
 export const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 

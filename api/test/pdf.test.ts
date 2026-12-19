@@ -102,6 +102,10 @@ describe('invoice PDF', () => {
     expect(all[i + 1]).toBe('MOBILE NO. 90000 00000');
   });
 
+  it('marks a cancelled document in the title', () => {
+    expect(texts(definition({ ...sample, cancelled: true }))).toContain('GST INVOICE (CANCELLED)');
+  });
+
   it('labels quotations and proformas', () => {
     expect(texts(definition({ ...sample, docType: 'QUO' }))).toContain('QUOTATION');
     expect(texts(definition({ ...sample, docType: 'PRO' }))).toContain('Proforma No.');
