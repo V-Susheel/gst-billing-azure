@@ -32,6 +32,8 @@ export interface Draft {
   dcDate: string;
   taxMode: TaxMode;
   showDiscount: boolean;
+  /** The firm's bank account to print; null = the firm's default. */
+  bankAccountId: number | null;
   lines: DraftLine[];
 }
 
@@ -45,10 +47,15 @@ export const todayIso = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 };
 
-export function newDraft(docType: DocType = 'INV'): Draft {
+/** The account new invoices start with: the firm's default, else its first. */
+export const defaultBankId = (firm?: Firm | null) =>
+  firm ? (firm.bank_accounts.find((a) => a.is_default) ?? firm.bank_accounts[0])?.bank_account_id ?? null : null;
+
+export function newDraft(docType: DocType = 'INV', firm?: Firm | null): Draft {
   return {
     docType, docDate: todayIso(), partyId: null, billToText: '', shipToText: '',
     poNumber: '', poDate: '', dcNumber: '', dcDate: '', taxMode: 'GST', showDiscount: false,
+    bankAccountId: defaultBankId(firm),
     lines: [emptyLine(), emptyLine(), emptyLine()],
   };
 }
@@ -59,7 +66,7 @@ export function draftFrom(doc: DocDetail): Draft {
     docType: doc.docType, docDate: doc.docDate, partyId: doc.partyId,
     billToText: doc.billToText, shipToText: doc.shipToText,
     poNumber: doc.poNumber, poDate: doc.poDate, dcNumber: doc.dcNumber, dcDate: doc.dcDate,
-    taxMode: doc.taxMode, showDiscount: doc.showDiscount,
+    taxMode: doc.taxMode, showDiscount: doc.showDiscount, bankAccountId: doc.bankAccountId,
     lines: doc.lines.map((l) => ({ ...l, key: nextKey++ })),
   };
 }
@@ -152,6 +159,7 @@ export function toDocumentInput(draft: Draft, firmId: number): { input: Document
     poDate: draft.poDate || null,
     dcNumber: draft.dcNumber,
     dcDate: draft.dcDate || null,
+    bankAccountId: draft.bankAccountId,
     lines: used.map((l) => ({
       description: l.description,
       hsnSac: l.hsnSac,

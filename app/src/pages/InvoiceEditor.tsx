@@ -6,7 +6,7 @@ import type { DocType } from '@shared/invoice';
 import { ApiError } from '../backend/live';
 import { saveFile } from '../download';
 import {
-  applyItem, billToFor, draftFrom, emptyLine, isBlank, liveTotals, newDraft, shipToFor, taxModeFor, todayIso,
+  applyItem, billToFor, defaultBankId, draftFrom, emptyLine, isBlank, liveTotals, newDraft, shipToFor, taxModeFor, todayIso,
   toDocumentInput, type Draft, type DraftLine, type FieldErrors,
 } from '../draft';
 import { NewCustomerDialog } from '../components/NewCustomerDialog';
@@ -30,12 +30,14 @@ const DOC_TYPES: DocType[] = ['INV', 'QUO', 'PRO'];
 /** The invoice editor, laid out like the Excel sheet: letterhead, details, item grid, totals. */
 export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesChanged, onNew, onCopy }: Props) {
   const [draft, setDraft] = useState<Draft>(() => {
-    if (start.kind === 'new') return newDraft();
+    if (start.kind === 'new') return newDraft('INV', firm);
     const d = draftFrom(start.doc);
     if (start.kind === 'copy') {
       d.docDate = todayIso();
       d.poNumber = d.poDate = d.dcNumber = d.dcDate = '';
       d.lines.push(emptyLine());
+      // Keep the same bank account if the firm still uses it.
+      if (!firm.bank_accounts.some((a) => a.bank_account_id === d.bankAccountId)) d.bankAccountId = defaultBankId(firm);
     }
     return d;
   });
@@ -302,11 +304,14 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
         <div className="footer">
           <div className="words">
             <b>Amount (in words):</b> {t ? amountInWords(t.roundedTotalPaise) : '—'}
-            <div className="bank">
-              {firm.bank_name && <div>Bank: {firm.bank_name}</div>}
-              {firm.bank_account_no && <div>A/C No.: {firm.bank_account_no}</div>}
-              {firm.bank_ifsc && <div>IFSC: {firm.bank_ifsc}</div>}
-            </div>
+            <BankBlock
+              firm={firm}
+              readOnly={readOnly}
+              value={draft.bankAccountId}
+              onChange={(id) => update({ bankAccountId: id })}
+              issued={start.kind === 'view' ? start.doc : null}
+            />
+            {err('bankAccountId')}
           </div>
           <table className="summary">
             <tbody>
@@ -324,6 +329,7 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
       {addingCustomer && (
         <NewCustomerDialog
           backend={backend}
+          homeStateCode={firm.state_code}
           onCancel={() => setAddingCustomer(false)}
           onCreated={async (p) => {
             setAddingCustomer(false);
@@ -333,6 +339,45 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
           }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * The bank details printed under the amount in words. While editing, a firm with several
+ * accounts gets a dropdown; an opened invoice shows the account it was issued with.
+ */
+function BankBlock({ firm, readOnly, value, onChange, issued }: {
+  firm: Firm;
+  readOnly: boolean;
+  value: number | null;
+  onChange: (id: number) => void;
+  issued: DocDetail | null;
+}) {
+  const chosen = firm.bank_accounts.find((a) => a.bank_account_id === value);
+  const shown = issued
+    ? { bank: issued.bankName, no: issued.bankAccountNo, ifsc: issued.bankIfsc }
+    : chosen
+      ? { bank: chosen.bank_name, no: chosen.account_no, ifsc: chosen.ifsc }
+      : null;
+  return (
+    <div className="bank">
+      {!readOnly && firm.bank_accounts.length > 1 && (
+        <label className="bank-pick">
+          Bank account{' '}
+          <select value={value ?? ''} onChange={(e) => onChange(Number(e.target.value))}>
+            {firm.bank_accounts.map((a) => (
+              <option key={a.bank_account_id} value={a.bank_account_id}>
+                {a.label} (…{a.account_no.slice(-4)}){a.is_default ? ' — default' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {shown?.bank && <div>Bank: {shown.bank}</div>}
+      {shown?.no && <div>A/C No.: {shown.no}</div>}
+      {shown?.ifsc && <div>IFSC: {shown.ifsc}</div>}
+      {!shown && !readOnly && <div className="hint">No bank account set up for this firm.</div>}
     </div>
   );
 }

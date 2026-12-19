@@ -51,7 +51,8 @@ describe('documentSchema', () => {
   it('takes a customer\'s state from the GSTIN, or asks for it when there is none', () => {
     expect(partySchema.parse({ name: 'Sample Labs', gstin: '29ddddd3333d1z5' })).toMatchObject({ gstin: '29DDDDD3333D1Z5', stateCode: '29' });
     expect(partySchema.parse({ name: 'Walk-in', gstin: '', stateCode: '36' })).toMatchObject({ gstin: null, stateCode: '36' });
-    expect(() => partySchema.parse({ name: 'Walk-in' })).toThrow(/State code is required/);
+    expect(() => partySchema.parse({ name: 'Walk-in' })).toThrow(/Choose the state/);
+    expect(() => partySchema.parse({ name: 'Walk-in', stateCode: '25' })).toThrow(/Choose a state from the list/); // 25 is no longer used
     expect(() => partySchema.parse({ name: 'Bad', gstin: '36ABC' })).toThrow(/GSTIN should look like/);
   });
 });

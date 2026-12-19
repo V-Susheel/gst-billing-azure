@@ -105,6 +105,10 @@ export function toDetail(row: Record<string, unknown>): DocDetail {
     dcNumber: text(row.dc_number),
     dcDate: day(row.dc_date),
     status: text(row.status),
+    bankAccountId: row.bank_account_id === null || row.bank_account_id === undefined ? null : Number(row.bank_account_id),
+    bankName: text(row.bank_name),
+    bankAccountNo: text(row.bank_account_no),
+    bankIfsc: text(row.bank_ifsc).trim(),
     lines: lines.map((l) => ({
       description: text(l.description),
       hsnSac: text(l.hsn_sac),

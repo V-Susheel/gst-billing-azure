@@ -7,14 +7,24 @@ import type { PartyInput } from './validation';
  * Read-only except creating a customer from the invoice page.
  */
 
+/** Active firms, each with its active bank accounts (default first). */
 export async function listFirms() {
   const pool = await getPool();
   const result = await pool.request().query(`
-    SELECT firm_id, code, legal_name, gstin, state_code, address, phone, bank_name, bank_account_no, bank_ifsc
+    SELECT firm_id, code, legal_name, gstin, state_code, address, phone
       FROM billing.firms
      WHERE is_active = 1
-     ORDER BY legal_name`);
-  return result.recordset;
+     ORDER BY legal_name;
+    SELECT a.bank_account_id, a.firm_id, a.label, a.bank_name, a.account_no, a.ifsc, a.is_default
+      FROM billing.firm_bank_accounts a
+      JOIN billing.firms f ON f.firm_id = a.firm_id AND f.is_active = 1
+     WHERE a.is_active = 1
+     ORDER BY a.is_default DESC, a.sort_order, a.label;`);
+  const [firms = [], accounts = []] = result.recordsets as unknown as Record<string, any>[][];
+  return firms.map((f) => ({
+    ...f,
+    bank_accounts: accounts.filter((a) => a.firm_id === f.firm_id).map(({ firm_id: _f, ...a }) => a),
+  }));
 }
 
 export async function listParties(q?: string) {

@@ -63,6 +63,7 @@ az sql server firewall-rule create -g $(terraform output -raw resource_group_nam
 sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -i ../../db/migrations/V001__initial_schema.sql
 sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -i ../../db/migrations/V002__invoice_layout_and_revisions.sql
 sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -b -i ../../db/migrations/V003__yearly_feb_archive.sql
+sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -b -i ../../db/migrations/V004__firm_bank_accounts.sql
 sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -i ../../db/seed/sample_data.sql   # dev only
 
 # Let the Function App's managed identity use the database (no passwords)
@@ -71,6 +72,17 @@ sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault \
 ```
 
 The first connection may take up to a minute while the serverless database resumes.
+
+## 5b. Load the real firm details
+
+Copy `db/firm-details.example.sql` to `db/local/firm-details.sql` (git-ignored), fill in each firm's
+name, address, mobile, GSTIN, its bank accounts (one marked as default) and the next invoice numbers, then run:
+
+```powershell
+sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -b -i ..\..\db\local\firm-details.sql
+```
+
+It prints the firms the web page will show. Run it again whenever a detail changes.
 
 ## 6. Check free-tier settings
 

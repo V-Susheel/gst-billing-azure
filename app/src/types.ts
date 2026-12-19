@@ -11,9 +11,17 @@ export interface Firm {
   state_code: string;
   address: string;
   phone: string | null;
-  bank_name: string | null;
-  bank_account_no: string | null;
-  bank_ifsc: string | null;
+  /** Active accounts, the default first. */
+  bank_accounts: BankAccount[];
+}
+
+export interface BankAccount {
+  bank_account_id: number;
+  label: string;
+  bank_name: string;
+  account_no: string;
+  ifsc: string;
+  is_default: boolean;
 }
 
 export interface Party {
@@ -73,6 +81,11 @@ export interface DocDetail {
   dcNumber: string;
   dcDate: string;
   status: string;
+  /** The bank account printed on this document, as it was when issued. */
+  bankAccountId: number | null;
+  bankName: string;
+  bankAccountNo: string;
+  bankIfsc: string;
   lines: {
     description: string;
     hsnSac: string;

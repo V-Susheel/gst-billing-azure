@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isStateCode } from './states';
 import { ALLOWED_GST_RATES } from './money';
 
 const isoDate = z
@@ -47,6 +48,8 @@ export const documentSchema = z.object({
   dcDate: isoDate.optional().nullable(),
   notes: optionalText(1000),
   sourceDocumentId: z.number().int().positive().optional().nullable(),
+  /** The firm's bank account to print; empty means the firm's default account. */
+  bankAccountId: z.number().int().positive().optional().nullable(),
   lines: z.array(lineSchema).min(1, 'Add at least one item').max(60, 'Too many lines for one invoice'),
 });
 
@@ -66,7 +69,12 @@ export const partySchema = z
       .optional()
       .nullable()
       .transform((v) => (v ? v : null)),
-    stateCode: z.string().trim().regex(/^\d{2}$/, 'State code is 2 digits, e.g. 36 for Telangana').optional().nullable(),
+    stateCode: z
+      .string()
+      .trim()
+      .refine(isStateCode, 'Choose a state from the list')
+      .optional()
+      .nullable(),
     billingAddress: optionalText(500),
     shippingAddress: optionalText(500),
     phone: optionalText(20),
@@ -75,7 +83,7 @@ export const partySchema = z
     // The state comes from the GSTIN when there is one; unregistered customers need it given.
     const stateCode = p.gstin ? p.gstin.slice(0, 2) : (p.stateCode ?? null);
     if (!stateCode) {
-      ctx.addIssue({ code: 'custom', path: ['stateCode'], message: 'State code is required when there is no GSTIN' });
+      ctx.addIssue({ code: 'custom', path: ['stateCode'], message: 'Choose the state when there is no GSTIN' });
       return z.NEVER;
     }
     return { ...p, stateCode };

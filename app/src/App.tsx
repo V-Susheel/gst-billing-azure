@@ -78,12 +78,16 @@ function Shell({ backend, auth, user, waking }: { backend: Backend; auth: Auth |
   const [parties, setParties] = useState<Party[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [view, setView] = useState<View>({ page: 'editor', start: { kind: 'new' } });
   const [editorKey, setEditorKey] = useState(0);
 
   const reloadParties = useCallback(async () => setParties(await backend.parties()), [backend]);
 
   useEffect(() => {
+    // The API waits for a paused database before it answers, so the first load of the day can be slow.
+    const timer = setTimeout(() => setSlow(true), 4000);
     (async () => {
       try {
         const [f, p, i] = await Promise.all([backend.firms(), backend.parties(), backend.items()]);
@@ -94,8 +98,12 @@ function Shell({ backend, auth, user, waking }: { backend: Backend; auth: Auth |
         setFirmId(f.find((x) => x.firm_id === remembered)?.firm_id ?? f[0]?.firm_id ?? null);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not load the firms and customers.');
+      } finally {
+        clearTimeout(timer);
+        setLoaded(true);
       }
     })();
+    return () => clearTimeout(timer);
   }, [backend]);
 
   const firm = useMemo(() => firms.find((f) => f.firm_id === firmId) ?? null, [firms, firmId]);
@@ -145,6 +153,13 @@ function Shell({ backend, auth, user, waking }: { backend: Backend; auth: Auth |
 
       <main>
         {error && <p className="error">{error}</p>}
+        {!loaded && (
+          <p className="loading">
+            Loading firms and customers…
+            {slow && ' The database is waking up after being idle; this can take up to a minute the first time each day.'}
+          </p>
+        )}
+        {loaded && !error && firms.length === 0 && <p className="error">No firms are set up yet. Add the firm details to the database first.</p>}
         {firm && view.page === 'editor' && (
           <InvoiceEditor
             key={`${editorKey}-${firm.firm_id}`}
