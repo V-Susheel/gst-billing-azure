@@ -51,7 +51,7 @@ variable "sql_admin_object_id" {
 variable "budget_amount" {
   description = "Monthly budget for the resource group, in the subscription's billing currency."
   type        = number
-  default     = 500
+  default     = 8
 }
 
 variable "budget_start_date" {
@@ -89,4 +89,21 @@ variable "allowed_user_object_ids" {
     condition     = length(var.allowed_user_object_ids) > 0 && alltrue([for id in var.allowed_user_object_ids : can(regex("^[0-9a-fA-F-]{36}$", id))])
     error_message = "List at least one valid Entra object ID."
   }
+}
+
+variable "dev_cors_origins" {
+  description = "Extra origins allowed to call the API, e.g. [\"http://localhost:5173\"] while developing the web page locally. Leave empty for normal use."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for o in var.dev_cors_origins : can(regex("^http://localhost:[0-9]+$", o))])
+    error_message = "Only http://localhost:<port> origins are allowed here."
+  }
+}
+
+variable "create_demo_site" {
+  description = "Create the public demo Static Web App (ADR 0005). It never talks to the API or the database."
+  type        = bool
+  default     = true
 }

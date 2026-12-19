@@ -66,6 +66,14 @@ describe('buildInvoiceWorkbook', () => {
     expect(book.fileName).toBe('INV-0101.xlsx');
   });
 
+  it('leaves no gap in the header when the address is one line', async () => {
+    const { ws } = await open({ ...sample, firm: { ...sample.firm, address: 'Plot 1, Sample Estate, Hyderabad' } });
+    expect(ws.getCell('C2').value).toBe('Plot 1, Sample Estate, Hyderabad');
+    expect(ws.getCell('C3').value).toBe('MOBILE NO. 90000 00000');
+    expect(ws.getCell('C4').value).toBe('GSTIN NO. 36AAAAA0000A1Z5');
+    expect(ws.getRow(5).height).toBe(4);
+  });
+
   it('keeps live formulas with correct cached results', async () => {
     const { ws } = await open(sample);
     expect(ws.getCell('G18').value).toEqual({ formula: 'ROUND(E18*F18,2)', result: 15400 });

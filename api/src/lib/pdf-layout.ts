@@ -195,7 +195,7 @@ export function invoiceDocDefinition(input: InvoiceSheetInput, totals: DocumentT
     [input.firm.phone ? `MOBILE NO. ${input.firm.phone}` : '', { ...bold, ...times }],
     [`GSTIN NO. ${input.firm.gstin}`, bold],
   ];
-  for (const [text, style] of headerLines) {
+  for (const [text, style] of headerLines.filter(([text]) => text)) { // no gap for a one-line address
     r = head.addRow();
     head.put(r, 'B', 'L', t(text, { alignment: 'center', ...style }));
   }

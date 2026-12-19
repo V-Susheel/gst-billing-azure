@@ -4,3 +4,7 @@ local.settings.example.json
 test
 test-output
 scripts
+src
+tsconfig.json
+dist/test
+dist/scripts

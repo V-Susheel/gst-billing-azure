@@ -14,6 +14,9 @@ alert_emails        = ["you@example.com"]
 
 # The ONLY people who can use the app (ADR 0004): the owner and you, the admin.
 # az ad user show --id owner@<tenant>.onmicrosoft.com --query id -o tsv
+# While developing the web page on your PC (npm run dev), let it call the API:
+# dev_cors_origins = ["http://localhost:5173"]
+
 allowed_user_object_ids = [
   "00000000-0000-0000-0000-000000000001", # owner
   "00000000-0000-0000-0000-000000000002", # admin
