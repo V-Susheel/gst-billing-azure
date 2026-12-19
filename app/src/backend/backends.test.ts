@@ -40,6 +40,50 @@ describe('demo backend', () => {
   });
 });
 
+describe('demo backend: changing documents', () => {
+  const input = (over: Record<string, unknown> = {}) => ({
+    firmId: 1, partyId: 1, docType: 'QUO' as const, docDate: '2026-12-18', taxMode: 'GST' as const, showDiscount: false,
+    billToText: 'Example Pharma', shipToText: null, poNumber: null, poDate: null, dcNumber: null, dcDate: null,
+    notes: null, sourceDocumentId: null, bankAccountId: null,
+    lines: [{ description: 'Item', hsnSac: null, quantity: '1', unit: 'NOS', rate: '100', discountPct: null, gstRate: 18, itemId: null }],
+    ...over,
+  });
+
+  it('edits keep the number, raise the version and keep the old one in the history', async () => {
+    const b = demoBackend();
+    const { documentId, docNo } = await b.createDocument(input());
+    const lines = [{ description: 'Item', hsnSac: null, quantity: '3', unit: 'NOS', rate: '100', discountPct: null, gstRate: 18, itemId: null }];
+    expect((await b.updateDocument(documentId, input({ lines }), 1, 'Customer wanted 3')).revision).toBe(2);
+    const d = await b.getDocument(documentId);
+    expect(d).toMatchObject({ docNo, revision: 2 });
+    expect(d.lines[0]!.quantity).toBe('3');
+    expect(await b.revisions(documentId)).toMatchObject([{ revision: 1, reason: 'Customer wanted 3', grand_total: 118 }]);
+    // A second change based on the old version is refused, so nobody overwrites another change.
+    await expect(b.updateDocument(documentId, input(), 1, null)).rejects.toThrow(/changed since you opened it/);
+    // The number belongs to FY 2026-27, so the date must stay in it.
+    await expect(b.updateDocument(documentId, input({ docDate: '2027-04-02' }), 2, null)).rejects.toThrow(/FY 2026-27/);
+  });
+
+  it('cancelling keeps the number and blocks further changes', async () => {
+    const b = demoBackend();
+    const { documentId } = await b.createDocument(input());
+    await b.cancelDocument(documentId, 'Order cancelled', 1);
+    const d = await b.getDocument(documentId);
+    expect(d).toMatchObject({ status: 'CANCELLED', cancelReason: 'Order cancelled', revision: 2 });
+    await expect(b.updateDocument(documentId, input(), 2, null)).rejects.toThrow(/cancelled/);
+    await expect(b.createDocument(input({ docType: 'INV', sourceDocumentId: documentId }))).rejects.toThrow(/cancelled/);
+  });
+
+  it('converts a quotation to a proforma and an invoice, never backwards', async () => {
+    const b = demoBackend();
+    const quo = await b.createDocument(input());
+    const inv = await b.createDocument(input({ docType: 'INV', sourceDocumentId: quo.documentId }));
+    expect((await b.getDocument(inv.documentId)).sourceDocNo).toBe(quo.docNo);
+    expect((await b.getDocument(quo.documentId)).convertedTo).toBe(inv.docNo);
+    await expect(b.createDocument(input({ docType: 'QUO', sourceDocumentId: inv.documentId }))).rejects.toThrow(/cannot be converted/);
+  });
+});
+
 describe('live backend', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -72,9 +116,12 @@ describe('live backend', () => {
       firm_id: 1, party_id: 1, party_name: 'Example Pharma', tax_mode: 'GST', show_discount: true, bill_to_text: 'X',
       ship_to_text: null, po_number: null, po_date: null, dc_number: null, dc_date: null, status: 'ISSUED',
       bank_account_id: 7, bank_name: 'Sample Bank', bank_account_no: '0001', bank_ifsc: 'SMPL0000001',
+      revision: 3, source_document_id: 2, source_doc_no: 'QUO/2026-27/0007', firm_legal_name: 'Demo Instruments',
+      firm_address: 'Plot 1', firm_phone: null, firm_gstin: '36AAAAA0000A1Z5',
       lines: [{ description: 'Meter', hsn_sac: null, quantity: 2.5, unit: 'NOS', rate: 3850, discount_pct: 0, gst_rate: 18, item_id: null }],
     });
     expect(d).toMatchObject({ docDate: '2026-12-16', shipToText: '', poDate: '', bankAccountId: 7, bankIfsc: 'SMPL0000001' });
+    expect(d).toMatchObject({ revision: 3, sourceDocumentId: 2, sourceDocNo: 'QUO/2026-27/0007', letterhead: { legalName: 'Demo Instruments', phone: null } });
     expect(d.lines[0]).toMatchObject({ quantity: '2.5', rate: '3850.00', discountPct: '', hsnSac: '' });
   });
 });

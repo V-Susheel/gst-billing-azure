@@ -62,6 +62,14 @@ export function liveBackend(opts: LiveOptions): Backend {
     createParty: (input) => post('/parties', input),
     items: () => json('/items'),
     createDocument: (input) => post('/documents', input),
+    updateDocument: (id, input, expectedRevision, changeReason) =>
+      json(`/documents/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...input, expectedRevision, changeReason }),
+      }),
+    cancelDocument: (id, reason, expectedRevision) => post(`/documents/${id}/cancel`, { reason, expectedRevision }),
+    revisions: (id) => json(`/documents/${id}/revisions`),
     search: (f: SearchFilter) => {
       const q = new URLSearchParams({ firmId: String(f.firmId) });
       if (f.fiscalYear) q.set('fiscalYear', f.fiscalYear);
@@ -105,6 +113,21 @@ export function toDetail(row: Record<string, unknown>): DocDetail {
     dcNumber: text(row.dc_number),
     dcDate: day(row.dc_date),
     status: text(row.status),
+    revision: Number(row.revision) || 1,
+    updatedBy: text(row.updated_by),
+    updatedAt: text(row.updated_at),
+    cancelledAt: text(row.cancelled_at),
+    cancelledBy: text(row.cancelled_by),
+    cancelReason: text(row.cancel_reason),
+    sourceDocumentId: row.source_document_id === null || row.source_document_id === undefined ? null : Number(row.source_document_id),
+    sourceDocNo: text(row.source_doc_no),
+    convertedTo: text(row.converted_to),
+    letterhead: {
+      legalName: text(row.firm_legal_name),
+      address: text(row.firm_address),
+      phone: row.firm_phone ? text(row.firm_phone) : null,
+      gstin: text(row.firm_gstin),
+    },
     bankAccountId: row.bank_account_id === null || row.bank_account_id === undefined ? null : Number(row.bank_account_id),
     bankName: text(row.bank_name),
     bankAccountNo: text(row.bank_account_no),

@@ -34,6 +34,8 @@ export interface Draft {
   showDiscount: boolean;
   /** The firm's bank account to print; null = the firm's default. */
   bankAccountId: number | null;
+  /** Set when this document is made from a quotation or proforma. */
+  sourceDocumentId?: number | null;
   lines: DraftLine[];
 }
 
@@ -160,6 +162,7 @@ export function toDocumentInput(draft: Draft, firmId: number): { input: Document
     dcNumber: draft.dcNumber,
     dcDate: draft.dcDate || null,
     bankAccountId: draft.bankAccountId,
+    sourceDocumentId: draft.sourceDocumentId ?? null,
     lines: used.map((l) => ({
       description: l.description,
       hsnSac: l.hsnSac,

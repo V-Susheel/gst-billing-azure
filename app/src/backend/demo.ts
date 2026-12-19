@@ -1,8 +1,9 @@
 import { calculateDocument } from '@shared/money';
+import { todayIso } from '../draft';
 import { documentSchema, fiscalYearOf, partySchema } from '@shared/validation';
 import type { InvoiceSheetInput } from '@shared/invoice';
 import type { DocumentInput } from '@shared/validation';
-import type { Backend, DocDetail, DocSummary, Firm, Item, Party, SavedDoc } from '../types';
+import type { Backend, DocDetail, DocSummary, Firm, Item, Party, Revision, SavedDoc } from '../types';
 
 /**
  * The public demo (ADR 0005): the same pages, backed by fictional sample data held in this
@@ -33,17 +34,18 @@ const items: Item[] = [
 const PREFIX: Record<string, string> = { INV: 'INV', QUO: 'QUO', PRO: 'PRO' };
 const delay = () => new Promise((r) => setTimeout(r, 150)); // feels like a network call
 
-/** Turns a saved document and its firm into what the Excel/PDF layouts draw. */
-export function sheetInput(doc: DocDetail, firm: Firm): InvoiceSheetInput {
+/** Turns a saved document into what the Excel/PDF layouts draw (its own letterhead and bank). */
+export function sheetInput(doc: DocDetail): InvoiceSheetInput {
   return {
     docType: doc.docType,
     docNumber: doc.docNumber,
     docDate: doc.docDate,
+    cancelled: doc.status === 'CANCELLED',
     firm: {
-      legalName: firm.legal_name,
-      address: firm.address,
-      phone: firm.phone,
-      gstin: firm.gstin,
+      legalName: doc.letterhead.legalName,
+      address: doc.letterhead.address,
+      phone: doc.letterhead.phone,
+      gstin: doc.letterhead.gstin,
       bankName: doc.bankName || null,
       bankAccountNo: doc.bankAccountNo || null,
       bankIfsc: doc.bankIfsc || null,
@@ -72,28 +74,17 @@ export function demoBackend(): Backend {
   const docs: (DocDetail & { grandTotal: number })[] = [];
   const counters = new Map<string, number>();
 
-  function save(raw: DocumentInput): SavedDoc {
-    const input = documentSchema.parse(raw);
+  const revisions = new Map<number, Revision[]>();
+  const CONVERT: Record<string, string[]> = { QUO: ['PRO', 'INV'], PRO: ['INV'], INV: [] };
+  const now = () => new Date().toISOString();
+
+  /** The parts of a document that come from what was typed (shared by save and edit). */
+  function contents(input: DocumentInput) {
     const party = parties.find((p) => p.party_id === input.partyId);
     if (!party) throw new Error('Choose a customer');
-    const fy = fiscalYearOf(input.docDate);
-    const key = `${input.firmId}/${input.docType}/${fy}`;
-    const docNumber = counters.get(key) ?? 101;
-    counters.set(key, docNumber + 1);
     const totals = calculateDocument(input.lines, input);
-    // Same rule as the API: the chosen account, or the firm's default, copied onto the invoice.
-    const firm = firms.find((f) => f.firm_id === input.firmId);
-    const account = firm?.bank_accounts.find((a) => (input.bankAccountId ? a.bank_account_id === input.bankAccountId : a.is_default));
-    if (input.bankAccountId && !account) throw new Error("Choose one of this firm's bank accounts");
-    const documentId = docs.length + 1;
-    const docNo = `${PREFIX[input.docType]}/${fy}/${String(docNumber).padStart(4, '0')}`;
-    docs.push({
-      documentId,
-      docNo,
-      docNumber,
-      docType: input.docType,
+    return {
       docDate: input.docDate,
-      firmId: input.firmId,
       partyId: input.partyId,
       partyName: party.name,
       taxMode: input.taxMode,
@@ -104,11 +95,6 @@ export function demoBackend(): Backend {
       poDate: input.poDate ?? '',
       dcNumber: input.dcNumber ?? '',
       dcDate: input.dcDate ?? '',
-      status: 'ISSUED',
-      bankAccountId: account?.bank_account_id ?? null,
-      bankName: account?.bank_name ?? '',
-      bankAccountNo: account?.account_no ?? '',
-      bankIfsc: account?.ifsc ?? '',
       grandTotal: totals.roundedTotalPaise / 100,
       lines: input.lines.map((l) => ({
         description: l.description,
@@ -120,12 +106,78 @@ export function demoBackend(): Backend {
         gstRate: l.gstRate,
         itemId: l.itemId ?? null,
       })),
+    };
+  }
+
+  /** Same rule as the API: the chosen account, or the firm's default, copied onto the document. */
+  function bankFor(firmId: number, bankAccountId: number | null | undefined) {
+    const firm = firms.find((f) => f.firm_id === firmId);
+    const account = firm?.bank_accounts.find((a) => (bankAccountId ? a.bank_account_id === bankAccountId : a.is_default));
+    if (bankAccountId && !account) throw new Error("Choose one of this firm's bank accounts");
+    return {
+      bankAccountId: account?.bank_account_id ?? null,
+      bankName: account?.bank_name ?? '',
+      bankAccountNo: account?.account_no ?? '',
+      bankIfsc: account?.ifsc ?? '',
+    };
+  }
+
+  function save(raw: DocumentInput): SavedDoc {
+    const input = documentSchema.parse(raw);
+    const firm = firms.find((f) => f.firm_id === input.firmId)!;
+    if (input.sourceDocumentId) {
+      const src = docs.find((d) => d.documentId === input.sourceDocumentId);
+      if (!src || src.firmId !== input.firmId) throw new Error('The document to convert was not found for this firm');
+      if (src.status === 'CANCELLED') throw new Error('A cancelled document cannot be converted');
+      if (!CONVERT[src.docType]?.includes(input.docType)) throw new Error(`A ${src.docType} cannot be converted to ${input.docType}`);
+    }
+    const body = contents(input);
+    const bank = bankFor(input.firmId, input.bankAccountId);
+    const fy = fiscalYearOf(input.docDate);
+    const key = `${input.firmId}/${input.docType}/${fy}`;
+    const docNumber = counters.get(key) ?? 101;
+    counters.set(key, docNumber + 1);
+    const documentId = docs.length + 1;
+    const docNo = `${PREFIX[input.docType]}/${fy}/${String(docNumber).padStart(4, '0')}`;
+    docs.push({
+      ...body,
+      ...bank,
+      documentId,
+      docNo,
+      docNumber,
+      docType: input.docType,
+      firmId: input.firmId,
+      status: 'ISSUED',
+      revision: 1,
+      updatedBy: '',
+      updatedAt: '',
+      cancelledAt: '',
+      cancelledBy: '',
+      cancelReason: '',
+      sourceDocumentId: input.sourceDocumentId ?? null,
+      sourceDocNo: docs.find((d) => d.documentId === input.sourceDocumentId)?.docNo ?? '',
+      convertedTo: '',
+      letterhead: { legalName: firm.legal_name, address: firm.address, phone: firm.phone, gstin: firm.gstin },
     });
-    return { documentId, docNo, docNumber, fiscalYear: fy, roundedTotal: totals.roundedTotalPaise / 100 };
+    return { documentId, docNo, docNumber, fiscalYear: fy, roundedTotal: body.grandTotal };
+  }
+
+  /** Locks nothing (one tab), but follows the API's rules for changing a document. */
+  function forChange(id: number, expectedRevision: number) {
+    const d = find(id);
+    if (d.status === 'CANCELLED') throw new Error('This document is cancelled and can no longer be changed');
+    if (d.revision !== expectedRevision) throw new Error('This document was changed since you opened it. Open it again.');
+    return d;
+  }
+
+  function keepRevision(d: (typeof docs)[number], reason: string | null) {
+    const list = revisions.get(d.documentId) ?? [];
+    list.unshift({ revision: d.revision, changed_by: 'Demo visitor', changed_at: now(), reason, grand_total: d.grandTotal });
+    revisions.set(d.documentId, list);
   }
 
   // Two invoices so the Invoices page isn't empty on a first visit.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
   save({
     firmId: 1, partyId: 1, docType: 'INV', docDate: today, taxMode: 'GST', showDiscount: true,
     billToText: 'Example Pharma Pvt Ltd\nGenome Valley, Hyderabad, Telangana\nGSTIN: 36CCCCC2222C1Z5', shipToText: null,
@@ -183,12 +235,39 @@ export function demoBackend(): Backend {
           doc_date: d.docDate, status: d.status, grand_total: d.grandTotal, party_name: d.partyName,
         }));
     },
-    getDocument: async (id) => structuredClone(find(id)),
+    getDocument: async (id) => {
+      const d = structuredClone(find(id));
+      d.convertedTo = docs.filter((c) => c.sourceDocumentId === id && c.status !== 'CANCELLED').map((c) => c.docNo).join(', ');
+      return d;
+    },
+    async updateDocument(id, raw, expectedRevision, changeReason) {
+      await delay();
+      const input = documentSchema.parse(raw);
+      const d = forChange(id, expectedRevision);
+      if (fiscalYearOf(input.docDate) !== fiscalYearOf(d.docDate)) {
+        throw new Error(`The date must stay within FY ${fiscalYearOf(d.docDate)}, the year this number belongs to`);
+      }
+      const body = contents(input);
+      const bank = input.bankAccountId === d.bankAccountId ? {} : bankFor(d.firmId, input.bankAccountId);
+      keepRevision(d, changeReason);
+      Object.assign(d, body, bank, { revision: d.revision + 1, updatedBy: 'Demo visitor', updatedAt: now() });
+      return { revision: d.revision };
+    },
+    async cancelDocument(id, reason, expectedRevision) {
+      await delay();
+      const d = forChange(id, expectedRevision);
+      keepRevision(d, `Cancelled: ${reason}`);
+      Object.assign(d, {
+        status: 'CANCELLED', cancelledAt: now(), cancelledBy: 'Demo visitor', cancelReason: reason,
+        revision: d.revision + 1, updatedBy: 'Demo visitor', updatedAt: now(),
+      });
+      return { revision: d.revision };
+    },
+    revisions: async (id) => structuredClone(revisions.get(id) ?? []),
     async downloadFile(ref, format) {
       const doc = find(ref.documentId);
-      const firm = firms.find((f) => f.firm_id === doc.firmId)!;
       const { buildFile } = await import('./files');
-      return buildFile(sheetInput(doc, firm), format);
+      return buildFile(sheetInput(doc), format);
     },
   };
 }

@@ -1,8 +1,8 @@
-# Day 6: Real firms, state picker, loading message
+# Day 6: Real firms, bank accounts, editing, cancelling, converting
 
-**Date:** 2026-12-18 (part 1)
+**Date:** 2026-12-18 to 19
 
-## Done so far
+## Part 1: firms, bank accounts, state picker
 
 - **The owner's firms** go into the database with `db/firm-details.example.sql`, copied to the git-ignored `db/local/` and filled in there, so real GSTINs and bank accounts never reach this public repo. The script:
   - adds or updates each firm's name, address, mobile and GSTIN (exactly what the Firm dropdown and the letterhead print) and its bank accounts;
@@ -15,6 +15,23 @@
 - Tests: API 76, web 13 (new: default and chosen bank account, a firm can't use another firm's account, the account is kept on the invoice). Checked in the browser: picking the second account in the demo prints it on the PDF.
 - **Loading message** (fix after Day 5): the page now says "Loading firms and customers…", and after 4 seconds explains that the database is waking up, instead of showing a blank screen while the API waits for the paused database. It also says so if no firms are set up.
 
-## Next (part 2)
+## Part 2: changing saved documents
 
-Quotation → Proforma → Invoice conversion, and editing or cancelling a saved invoice with its history (`document_revisions`).
+- **Edit** a saved invoice, quotation or proforma: **Edit** unlocks the sheet; **Save changes** keeps the same number, recalculates everything on the server and rebuilds the stored Excel copy (Blob versioning keeps the previous file too). An optional reason can be given.
+  - **History**: before every change, the whole document (header and lines) is stored as JSON in `document_revisions` with who, when and why. The page shows "Changed 2 times — last on … by …" and a list of earlier versions with their totals. The Function App can't delete history (`DENY DELETE`, Day 1).
+  - **No lost updates**: every change sends the version it was based on. If the document changed in the meantime (another tab, another device), the API refuses with a clear message instead of overwriting (optimistic concurrency, checked under an update lock).
+  - The **date stays in the same financial year**, because the number belongs to that year's series. The firm and document type can't change.
+- **Cancel** with a reason: the number stays used (no gaps in GST numbering), the document stays in the list struck through, the page shows who cancelled it, when and why, and the PDF and Excel titles read **GST INVOICE (CANCELLED)**. A cancelled document can't be edited or converted.
+- **Convert**: a saved quotation shows **Make proforma** and **Make invoice**; a proforma shows **Make invoice**. The new document opens with the same customer, items and bank, today's date, gets its own number and stays linked: "Made from QUO/2026-27/0007" on the invoice and "Converted to INV/2026-27/0245" on the quotation. The API enforces the direction (never invoice → quotation) and refuses cancelled sources.
+- **Letterhead kept with each document** (migration `V005`): name, address, mobile and GSTIN are copied when a document is issued, like the bank account, so a later name or GSTIN change never alters invoices already issued. Existing documents were given their firm's current details.
+- **Firm script messages name the row**, e.g. `state_code must equal the first two digits of the GSTIN: harshita (GSTIN starts 37, state_code 36)`.
+- Tests: API 79, web 16 (new: edits keep the number and history, stale version refused, date kept in the financial year, cancel blocks changes and conversion, conversion directions, CANCELLED in Excel and PDF titles). Checked in the browser: edit → history, cancel → CANCELLED PDF, quotation → invoice with the link shown.
+
+## Decisions
+
+- **Edit in place, keep the past.** Indian GST practice allows correcting an invoice before the return is filed. Keeping every earlier version (instead of issuing a new number) matches how the owner worked in Excel, without losing the audit trail. After returns are filed, corrections should be credit/debit notes; that's a later feature.
+- **Optimistic concurrency** rather than locking documents while someone is editing: it's one user most of the time, and a clear "changed since you opened it" is enough.
+
+## Next (Day 7)
+
+The ledger: payments received against invoices, Pending/Paid worked out from them, and party balances.

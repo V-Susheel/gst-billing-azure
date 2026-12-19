@@ -1,6 +1,6 @@
 import { calculateDocument, formatINR, parseFixed, type DocumentTotals } from './money';
 import { amountInWords } from './words';
-import { TITLES, ddmmyyyy, documentFileName, shipToOf, type InvoiceSheetInput } from './invoice';
+import { TITLES, ddmmyyyy, documentFileName, shipToOf, titleOf, type InvoiceSheetInput } from './invoice';
 
 /**
  * Draws the invoice as a PDF in the same layout as the Excel copy (excel.ts):
@@ -172,7 +172,8 @@ interface LayoutOptions {
 export function invoiceDocDefinition(input: InvoiceSheetInput, totals: DocumentTotals, opts: LayoutOptions): Record<string, unknown> {
   const s = opts.scale;
   const fs = BASE_FONT * s;
-  const { title, label } = TITLES[input.docType];
+  const { label } = TITLES[input.docType];
+  const title = titleOf(input);
   const cols = COLUMN_UNITS.filter(([c]) => input.showDiscount || c !== 'H');
   const unitTotal = cols.reduce((sum, [, u]) => sum + u, 0);
   // pdfmake adds the cell padding on top of each width, so subtract it here.
