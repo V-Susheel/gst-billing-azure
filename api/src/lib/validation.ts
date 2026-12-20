@@ -89,6 +89,8 @@ export const partySchema = z
     billingAddress: optionalText(500),
     shippingAddress: optionalText(500),
     phone: optionalText(20),
+    /** A customer (invoices go to them) or a supplier (purchase bills come from them). */
+    role: z.enum(['CUSTOMER', 'SUPPLIER']).optional().default('CUSTOMER'),
   })
   .transform((p, ctx) => {
     // The state comes from the GSTIN when there is one; unregistered customers need it given.
@@ -112,6 +114,8 @@ export const searchSchema = z.object({
   q: z.string().trim().max(100).optional(),
   from: isoDate.optional(),
   to: isoDate.optional(),
+  /** DUE = pending or partly paid invoices. */
+  payment: z.enum(['PENDING', 'PART_PAID', 'PAID', 'DUE']).optional(),
 });
 
 /** ?format= on the download route; Excel when left out. */
@@ -130,3 +134,67 @@ export function fiscalYearOf(isoDateString: string): string {
   const start = m >= 4 ? y : y - 1;
   return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
 }
+
+// ---------------------------------------------------------------------------
+// Ledger (Day 7)
+
+/** Rupees as typed: "25000", "25,000.50". Up to ₹ 99,99,99,999.99. */
+const amount = (label: string) =>
+  z
+    .union([z.string(), z.number()])
+    .transform((v) => String(v).replace(/,/g, '').trim())
+    .refine((v) => /^\d{1,10}(\.\d{1,2})?$/.test(v), `${label}: enter an amount like 25000 or 25000.50`);
+
+const allocationItem = z.object({
+  /** Invoice (payment received) or purchase bill (payment made). */
+  id: z.number().int().positive(),
+  amount: amount('Allocated amount'),
+});
+
+export const PAYMENT_MODES = ['CASH', 'UPI', 'NEFT', 'RTGS', 'IMPS', 'CHEQUE', 'OTHER'] as const;
+
+export const paymentSchema = z
+  .object({
+    firmId: z.number().int().positive(),
+    partyId: z.number().int().positive(),
+    direction: z.enum(['RECEIVED', 'PAID']),
+    paymentDate: isoDate,
+    amount: amount('Amount'),
+    /** Deducted by the customer under the Income-tax Act; counts towards settling the invoices. */
+    tdsAmount: amount('TDS').optional().default('0'),
+    mode: z.enum(PAYMENT_MODES),
+    reference: optionalText(100),
+    notes: optionalText(500),
+    allocations: z.array(allocationItem).max(100).default([]),
+  })
+  .refine((p) => Number(p.amount) > 0, { path: ['amount'], message: 'Amount must be more than zero' })
+  .refine((p) => p.direction === 'RECEIVED' || Number(p.tdsAmount) === 0, {
+    path: ['tdsAmount'],
+    message: 'TDS applies to payments received',
+  });
+
+export type PaymentInput = z.infer<typeof paymentSchema>;
+
+export const allocateSchema = z.object({ allocations: z.array(allocationItem).min(1).max(100) });
+
+export const voidSchema = z.object({ reason: z.string().trim().min(3, 'Give a short reason').max(300) });
+
+export const purchaseBillSchema = z
+  .object({
+    firmId: z.number().int().positive(),
+    partyId: z.number().int().positive(),
+    supplierBillNo: z.string().trim().min(1, "Supplier's bill number is required").max(50),
+    billDate: isoDate,
+    taxableAmount: amount('Taxable amount'),
+    gstAmount: amount('GST amount'),
+    notes: optionalText(500),
+  })
+  .refine((b) => Number(b.taxableAmount) > 0, { path: ['taxableAmount'], message: 'Taxable amount must be more than zero' });
+
+export type PurchaseBillInput = z.infer<typeof purchaseBillSchema>;
+
+export const ledgerQuerySchema = z.object({
+  firmId: z.coerce.number().int().positive(),
+  fiscalYear: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  partyId: z.coerce.number().int().positive().optional(),
+});

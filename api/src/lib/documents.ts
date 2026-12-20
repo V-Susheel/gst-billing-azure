@@ -3,6 +3,7 @@ import { amountInWords } from './words';
 import { fiscalYearOf, type DocumentInput } from './validation';
 import { getPool, sql } from './db';
 import { HttpError } from './http';
+import { settledOn } from './ledger';
 import { buildInvoiceWorkbook, XLSX_MIME, type DocType, type InvoiceSheetInput } from './excel';
 import { downloadFile, invoiceBlobPath, uploadFile } from './blob';
 import { renderInvoicePdf } from './pdf';
@@ -219,6 +220,7 @@ export async function createDocument(input: DocumentInput, createdBy: string): P
 
 interface CurrentDoc {
   firm_id: number;
+  party_id: number;
   doc_type: string;
   fiscal_year: string;
   status: string;
@@ -231,7 +233,7 @@ async function lockForChange(tx: Tx, documentId: number, expectedRevision: numbe
   const cur = await new sql.Request(tx)
     .input('id', sql.BigInt, documentId)
     .query<CurrentDoc>(`
-      SELECT firm_id, doc_type, fiscal_year, status, revision, bank_account_id
+      SELECT firm_id, party_id, doc_type, fiscal_year, status, revision, bank_account_id
         FROM billing.documents WITH (UPDLOCK, HOLDLOCK)
        WHERE document_id = @id`);
   const doc = cur.recordset[0];
@@ -266,6 +268,14 @@ export async function updateDocument(
     }
     if (fiscalYearOf(input.docDate) !== cur.fiscal_year) {
       throw new HttpError(400, `The date must stay within FY ${cur.fiscal_year}, the year this number belongs to`);
+    }
+    // Payments already recorded against an invoice must still fit it after the change.
+    const settled = await settledOn(tx, documentId);
+    if (settled > 0 && input.partyId !== cur.party_id) {
+      throw new HttpError(409, 'Payments are recorded against this invoice, so its customer cannot be changed. Void those payments first.');
+    }
+    if (settled > totals.roundedTotalPaise) {
+      throw new HttpError(409, `Payments of ₹ ${(settled / 100).toFixed(2)} are recorded against this invoice, more than the new total. Void or reduce them first.`);
     }
 
     await keepRevision(tx, documentId, changedBy, reason);
@@ -321,6 +331,9 @@ export async function cancelDocument(documentId: number, reason: string, expecte
   await tx.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
   try {
     await lockForChange(tx, documentId, expectedRevision);
+    if ((await settledOn(tx, documentId)) > 0) {
+      throw new HttpError(409, 'Payments are recorded against this invoice. Void those payments first, then cancel it.');
+    }
     await keepRevision(tx, documentId, cancelledBy, `Cancelled: ${reason}`);
     const res = await new sql.Request(tx)
       .input('id', sql.BigInt, documentId)
@@ -361,8 +374,10 @@ export async function getDocument(documentId: number) {
       SELECT d.*, p.name AS party_name, p.gstin AS party_gstin,
              s.doc_no AS source_doc_no,   -- the quotation/proforma it was converted from
              (SELECT STRING_AGG(c.doc_no, ', ') FROM billing.documents c
-               WHERE c.source_document_id = d.document_id AND c.status <> 'CANCELLED') AS converted_to
+               WHERE c.source_document_id = d.document_id AND c.status <> 'CANCELLED') AS converted_to,
+             r.amount_settled   -- invoices only: received + TDS allocated to it
         FROM billing.documents d
+        LEFT JOIN billing.v_sales_register r ON r.document_id = d.document_id
         JOIN billing.parties p ON p.party_id = d.party_id
         LEFT JOIN billing.documents s ON s.document_id = d.source_document_id
        WHERE d.document_id = @id;
@@ -380,6 +395,7 @@ export async function searchDocuments(filter: {
   q?: string;
   from?: string;
   to?: string;
+  payment?: 'PENDING' | 'PART_PAID' | 'PAID' | 'DUE';
 }) {
   const pool = await getPool();
   const result = await pool
@@ -390,11 +406,17 @@ export async function searchDocuments(filter: {
     .input('q', sql.NVarChar(102), filter.q ? `%${filter.q}%` : null)
     .input('from', sql.Date, filter.from ?? null)
     .input('to', sql.Date, filter.to ?? null)
+    .input('payment', sql.VarChar(10), filter.payment ?? null)
     .query(`
       SELECT TOP (200) d.document_id, d.doc_no, d.doc_number, d.doc_type, d.doc_date, d.status,
-             d.grand_total, p.name AS party_name
-        FROM billing.documents d JOIN billing.parties p ON p.party_id = d.party_id
+             d.grand_total, p.name AS party_name,
+             r.amount_settled, r.due_amount, r.payment_status   -- invoices only (NULL for quotations etc.)
+        FROM billing.documents d
+        JOIN billing.parties p ON p.party_id = d.party_id
+        LEFT JOIN billing.v_sales_register r ON r.document_id = d.document_id
        WHERE d.firm_id = @firm_id
+         AND (@payment IS NULL OR r.payment_status = @payment
+              OR (@payment = 'DUE' AND r.payment_status IN ('PENDING', 'PART_PAID')))
          AND (@fy   IS NULL OR d.fiscal_year = @fy)
          AND (@type IS NULL OR d.doc_type = @type)
          AND (@from IS NULL OR d.doc_date >= @from)

@@ -65,6 +65,7 @@ sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -i ../..
 sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -b -i ../../db/migrations/V003__yearly_feb_archive.sql
 sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -b -i ../../db/migrations/V004__firm_bank_accounts.sql
 sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -b -i ../../db/migrations/V005__letterhead_snapshot_and_cancel.sql
+sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -b -i ../../db/migrations/V006__ledger_allocations.sql
 sqlcmd -S $SERVER -d $DB --authentication-method ActiveDirectoryDefault -i ../../db/seed/sample_data.sql   # dev only
 
 # Let the Function App's managed identity use the database (no passwords)

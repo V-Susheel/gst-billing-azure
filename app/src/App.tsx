@@ -5,6 +5,7 @@ import { demoBackend } from './backend/demo';
 import { ApiError, liveBackend } from './backend/live';
 import { InvoiceEditor, type EditorStart } from './pages/InvoiceEditor';
 import { InvoiceList } from './pages/InvoiceList';
+import { Ledger } from './pages/Ledger';
 import type { Backend, Firm, Item, Party } from './types';
 
 type Boot =
@@ -13,7 +14,7 @@ type Boot =
   | { state: 'blocked'; auth: Auth | null; message: string }
   | { state: 'ready'; backend: Backend; auth: Auth | null; user: string };
 
-type View = { page: 'editor'; start: EditorStart } | { page: 'list' };
+type View = { page: 'editor'; start: EditorStart } | { page: 'list' } | { page: 'ledger' };
 
 export function App() {
   const [boot, setBoot] = useState<Boot>({ state: 'loading' });
@@ -129,7 +130,7 @@ function Shell({ backend, auth, user, waking }: { backend: Backend; auth: Auth |
             onChange={(e) => {
               setFirmId(Number(e.target.value));
               sessionStorage.setItem('firmId', e.target.value);
-              open(view.page === 'list' ? view : { page: 'editor', start: { kind: 'new' } });
+              open(view.page === 'editor' ? { page: 'editor', start: { kind: 'new' } } : view);
             }}
           >
             {firms.map((f) => (
@@ -143,6 +144,9 @@ function Shell({ backend, auth, user, waking }: { backend: Backend; auth: Auth |
           </button>
           <button className={view.page === 'list' ? 'tab active' : 'tab'} onClick={() => open({ page: 'list' })}>
             Invoices
+          </button>
+          <button className={view.page === 'ledger' ? 'tab active' : 'tab'} onClick={() => open({ page: 'ledger' })}>
+            Ledger
           </button>
         </nav>
         <span className="user">
@@ -173,6 +177,9 @@ function Shell({ backend, auth, user, waking }: { backend: Backend; auth: Auth |
             onCopy={(doc) => open({ page: 'editor', start: { kind: 'copy', doc } })}
             onConvert={(doc, to) => open({ page: 'editor', start: { kind: 'convert', doc, to } })}
           />
+        )}
+        {firm && view.page === 'ledger' && (
+          <Ledger key={`${editorKey}-${firm.firm_id}`} backend={backend} firm={firm} parties={parties} onPartiesChanged={reloadParties} />
         )}
         {firm && view.page === 'list' && (
           <InvoiceList

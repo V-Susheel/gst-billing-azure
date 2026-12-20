@@ -33,10 +33,9 @@ export async function listParties(q?: string) {
     .request()
     .input('q', sql.NVarChar(102), q ? `%${q}%` : null)
     .query(`
-      SELECT TOP (500) party_id, name, gstin, state_code, billing_address, shipping_address, phone
+      SELECT TOP (1000) party_id, name, gstin, state_code, billing_address, shipping_address, phone, is_customer, is_supplier
         FROM billing.parties
-       WHERE is_customer = 1
-         AND (@q IS NULL OR name LIKE @q OR gstin LIKE @q)
+       WHERE (@q IS NULL OR name LIKE @q OR gstin LIKE @q)
        ORDER BY name`);
   return result.recordset;
 }
@@ -52,15 +51,17 @@ export async function createParty(input: PartyInput) {
       .input('billing_address', sql.NVarChar(500), input.billingAddress)
       .input('shipping_address', sql.NVarChar(500), input.shippingAddress)
       .input('phone', sql.VarChar(20), input.phone)
+      .input('is_customer', sql.Bit, input.role === 'CUSTOMER')
+      .input('is_supplier', sql.Bit, input.role === 'SUPPLIER')
       .query(`
-        INSERT billing.parties (name, gstin, state_code, billing_address, shipping_address, phone, is_customer)
+        INSERT billing.parties (name, gstin, state_code, billing_address, shipping_address, phone, is_customer, is_supplier)
         OUTPUT INSERTED.party_id, INSERTED.name, INSERTED.gstin, INSERTED.state_code,
-               INSERTED.billing_address, INSERTED.shipping_address, INSERTED.phone
-        VALUES (@name, @gstin, @state_code, @billing_address, @shipping_address, @phone, 1)`);
+               INSERTED.billing_address, INSERTED.shipping_address, INSERTED.phone, INSERTED.is_customer, INSERTED.is_supplier
+        VALUES (@name, @gstin, @state_code, @billing_address, @shipping_address, @phone, @is_customer, @is_supplier)`);
     return result.recordset[0];
   } catch (err) {
     const n = (err as { number?: number }).number;
-    if (n === 2601 || n === 2627) throw new HttpError(409, 'A customer with this GSTIN already exists');
+    if (n === 2601 || n === 2627) throw new HttpError(409, 'A party with this GSTIN already exists');
     throw err;
   }
 }
