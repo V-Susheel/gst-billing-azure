@@ -13,6 +13,8 @@ import {
 import { NewCustomerDialog } from '../components/NewCustomerDialog';
 import { CancelDialog } from '../components/CancelDialog';
 import { History } from '../components/History';
+import { PaymentDialog } from '../components/PaymentDialog';
+import { STATUS_LABEL, paymentStatus } from '@shared/ledger-rules';
 import type { Backend, DocDetail, FileFormat, Firm, Item, Party } from '../types';
 
 export type EditorStart =
@@ -69,6 +71,7 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
   const [dirty, setDirty] = useState(false);
   const [addingCustomer, setAddingCustomer] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [customerText, setCustomerText] = useState(() =>
     start.kind === 'new' ? '' : (parties.find((p) => p.party_id === start.doc.partyId)?.name ?? start.doc.partyName),
   );
@@ -274,6 +277,9 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
           {doc.convertedTo && <>Converted to {doc.convertedTo}.</>}
         </div>
       )}
+      {mode === 'view' && doc && doc.amountSettled !== null && !cancelled && (
+        <PaymentBar doc={doc} onRecord={() => setPaying(true)} />
+      )}
       {mode === 'view' && doc && doc.revision > 1 && <History backend={backend} doc={doc} />}
 
       <fieldset className="sheet" disabled={readOnly}>
@@ -430,6 +436,11 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
         </div>
       </fieldset>
 
+      {paying && doc && (
+        <PaymentDialog backend={backend} firm={firm} parties={parties} direction="RECEIVED" partyId={doc.partyId} focusId={doc.documentId}
+          onCancel={() => setPaying(false)}
+          onDone={async (text) => { setPaying(false); await showSaved(doc.documentId, text); }} />
+      )}
       {cancelling && doc && (
         <CancelDialog docNo={doc.docNo} label={TITLES[doc.docType].label} onCancel={() => setCancelling(false)} onConfirm={confirmCancel} />
       )}
@@ -449,6 +460,26 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
       )}
     </div>
   );
+}
+
+/** "Partly paid: ₹ 15,000 of ₹ 25,223 received — ₹ 10,223 due" with a Record payment button. */
+function PaymentBar({ doc, onRecord }: { doc: DocDetail; onRecord: () => void }) {
+  const total = Math.round(doc.lines.length ? docTotal(doc) : 0);
+  const settled = Math.round((doc.amountSettled ?? 0) * 100);
+  const status = paymentStatus(total, settled);
+  return (
+    <div className="pay-status">
+      <span className={`badge ${status}`}>{STATUS_LABEL[status]}</span>
+      {status !== 'PENDING' && <span>₹ {formatINR(settled)} of ₹ {formatINR(total)} received</span>}
+      {status !== 'PAID' && <b>₹ {formatINR(total - settled)} due</b>}
+      {status !== 'PAID' && <button onClick={onRecord}>Record payment</button>}
+    </div>
+  );
+}
+
+/** The invoice's rounded total in paise, from its lines (same maths as the API). */
+function docTotal(doc: DocDetail): number {
+  return liveTotals(draftFrom(doc)).totals?.roundedTotalPaise ?? 0;
 }
 
 /**

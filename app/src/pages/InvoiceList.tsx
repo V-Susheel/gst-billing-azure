@@ -3,6 +3,7 @@ import { formatINR } from '@shared/money';
 import { ddmmyyyy, TITLES, type DocType } from '@shared/invoice';
 import { fiscalYearOf } from '@shared/validation';
 import { saveFile } from '../download';
+import { STATUS_LABEL } from '@shared/ledger-rules';
 import { todayIso } from '../draft';
 import type { Backend, DocDetail, DocSummary, FileFormat, Firm } from '../types';
 
@@ -16,6 +17,7 @@ export function InvoiceList({ backend, firm, onOpen }: { backend: Backend; firm:
   const [fiscalYear, setFiscalYear] = useState(currentFy);
   const [docType, setDocType] = useState<DocType | ''>('');
   const [q, setQ] = useState('');
+  const [payment, setPayment] = useState<'' | 'DUE' | 'PAID'>('');
   const [rows, setRows] = useState<DocSummary[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +27,9 @@ export function InvoiceList({ backend, firm, onOpen }: { backend: Backend; firm:
     setError(null);
     const timer = setTimeout(async () => {
       try {
-        const found = await backend.search({ firmId: firm.firm_id, fiscalYear: fiscalYear || undefined, docType: docType || undefined, q });
+        const found = await backend.search({
+          firmId: firm.firm_id, fiscalYear: fiscalYear || undefined, docType: docType || undefined, q, payment: payment || undefined,
+        });
         if (!stale) setRows(found);
       } catch (err) {
         if (!stale) setError(err instanceof Error ? err.message : 'Could not load invoices.');
@@ -35,7 +39,7 @@ export function InvoiceList({ backend, firm, onOpen }: { backend: Backend; firm:
       stale = true;
       clearTimeout(timer);
     };
-  }, [backend, firm.firm_id, fiscalYear, docType, q]);
+  }, [backend, firm.firm_id, fiscalYear, docType, q, payment]);
 
   async function download(r: DocSummary, format: FileFormat) {
     setBusy(`${r.document_id}:${format}`);
@@ -74,6 +78,13 @@ export function InvoiceList({ backend, firm, onOpen }: { backend: Backend; firm:
             {(['INV', 'QUO', 'PRO'] as DocType[]).map((d) => <option key={d} value={d}>{TITLES[d].label}</option>)}
           </select>
         </label>
+        <label>Payment
+          <select value={payment} onChange={(e) => setPayment(e.target.value as '' | 'DUE' | 'PAID')}>
+            <option value="">All</option>
+            <option value="DUE">Not fully paid</option>
+            <option value="PAID">Paid</option>
+          </select>
+        </label>
         <label className="grow">Search
           <input type="search" placeholder="Customer, number or amount" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
@@ -84,7 +95,7 @@ export function InvoiceList({ backend, firm, onOpen }: { backend: Backend; firm:
       {rows && rows.length > 0 && (
         <table className="results">
           <thead>
-            <tr><th>Number</th><th>Date</th><th>Customer</th><th className="num">Amount</th><th /></tr>
+            <tr><th>Number</th><th>Date</th><th>Customer</th><th className="num">Amount</th><th>Payment</th><th /></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
@@ -93,6 +104,14 @@ export function InvoiceList({ backend, firm, onOpen }: { backend: Backend; firm:
                 <td>{ddmmyyyy(r.doc_date.slice(0, 10))}</td>
                 <td>{r.party_name}</td>
                 <td className="num">₹ {formatINR(Math.round(Number(r.grand_total) * 100))}</td>
+                <td>
+                  {r.payment_status && (
+                    <span className={`badge ${r.payment_status}`} title={r.payment_status !== 'PAID' ? `Due ₹ ${formatINR(Math.round(Number(r.due_amount) * 100))}` : ''}>
+                      {STATUS_LABEL[r.payment_status]}
+                      {r.payment_status === 'PART_PAID' && ` · due ₹ ${formatINR(Math.round(Number(r.due_amount) * 100))}`}
+                    </span>
+                  )}
+                </td>
                 <td className="actions">
                   <button onClick={() => download(r, 'pdf')} disabled={busy !== null}>{busy === `${r.document_id}:pdf` ? '…' : 'PDF'}</button>
                   <button onClick={() => download(r, 'xlsx')} disabled={busy !== null}>{busy === `${r.document_id}:xlsx` ? '…' : 'Excel'}</button>

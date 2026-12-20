@@ -1,6 +1,6 @@
 import { documentFileName, type DocType } from '@shared/invoice';
 import type { TaxMode } from '@shared/money';
-import type { Backend, DocDetail, DocRef, FileFormat, SearchFilter } from '../types';
+import type { Backend, DocDetail, DocRef, FileFormat, LedgerFilter, SearchFilter } from '../types';
 
 /** Thrown for API errors; `fields` carries per-field messages from a 400. */
 export class ApiError extends Error {
@@ -70,11 +70,28 @@ export function liveBackend(opts: LiveOptions): Backend {
       }),
     cancelDocument: (id, reason, expectedRevision) => post(`/documents/${id}/cancel`, { reason, expectedRevision }),
     revisions: (id) => json(`/documents/${id}/revisions`),
+    outstanding: (firmId, fiscalYear) => json(`/ledger/outstanding?${new URLSearchParams({ firmId: String(firmId), fiscalYear })}`),
+    statement: (firmId, partyId, fiscalYear) =>
+      json(`/ledger/statement?${new URLSearchParams({ firmId: String(firmId), partyId: String(partyId), fiscalYear })}`),
+    openItems: (firmId, partyId, direction) =>
+      json(`/ledger/open-items?${new URLSearchParams({ firmId: String(firmId), partyId: String(partyId), direction })}`),
+    payments: (f) => json(`/payments?${filterParams(f)}`),
+    recordPayment: (input) => post('/payments', input),
+    allocatePayment: (id, allocations) => post(`/payments/${id}/allocate`, { allocations }),
+    voidPayment: async (id, reason) => {
+      await call(`/payments/${id}/void`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) });
+    },
+    purchaseBills: (f) => json(`/purchase-bills?${filterParams(f)}`),
+    createPurchaseBill: (input) => post('/purchase-bills', input),
+    voidPurchaseBill: async (id, reason) => {
+      await call(`/purchase-bills/${id}/void`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) });
+    },
     search: (f: SearchFilter) => {
       const q = new URLSearchParams({ firmId: String(f.firmId) });
       if (f.fiscalYear) q.set('fiscalYear', f.fiscalYear);
       if (f.docType) q.set('docType', f.docType);
       if (f.q?.trim()) q.set('q', f.q.trim());
+      if (f.payment) q.set('payment', f.payment);
       return json(`/documents?${q}`);
     },
     getDocument: async (id) => toDetail(await json<Record<string, unknown>>(`/documents/${id}`)),
@@ -86,6 +103,13 @@ export function liveBackend(opts: LiveOptions): Backend {
     },
   };
 }
+
+const filterParams = (f: LedgerFilter) => {
+  const q = new URLSearchParams({ firmId: String(f.firmId) });
+  if (f.fiscalYear) q.set('fiscalYear', f.fiscalYear);
+  if (f.partyId) q.set('partyId', String(f.partyId));
+  return q;
+};
 
 const day = (v: unknown) => (typeof v === 'string' ? v.slice(0, 10) : '');
 const text = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -122,6 +146,7 @@ export function toDetail(row: Record<string, unknown>): DocDetail {
     sourceDocumentId: row.source_document_id === null || row.source_document_id === undefined ? null : Number(row.source_document_id),
     sourceDocNo: text(row.source_doc_no),
     convertedTo: text(row.converted_to),
+    amountSettled: row.amount_settled === null || row.amount_settled === undefined ? null : Number(row.amount_settled),
     letterhead: {
       legalName: text(row.firm_legal_name),
       address: text(row.firm_address),
