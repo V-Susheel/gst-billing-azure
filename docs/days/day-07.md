@@ -36,6 +36,10 @@ Replace the Excel Ledger (Sales, Purchase and View sheets): record what customer
   - **Purchases**: supplier bills with status and due, **Void**; the bill dialog works out GST from a rate (0–40%).
 - The demo does all of this in the browser with the same rules (`api/src/lib/ledger-rules.ts`, shared).
 
+### Fixes after first use
+- `V006` first failed because V001 already has an index called `ix_payments_party`; the new one is `ix_payments_party_date`. The migration's transaction rolled everything back, so it was simply run again.
+- **A payment to someone not in the list** ("Hacop Pumps LTD") only said "Choose the supplier you paid". The dialog now says the name isn't in the list yet and offers **add it as a new supplier/customer** right there, with the typed name filled in. Names now match ignoring case, extra spaces and a trailing full stop, in the payment, purchase-bill and invoice pickers.
+
 ### Tests
 - API 87 (new: oldest-first allocation and advance, over-settling refused, TDS counted as settled, running balance with same-day ordering, amount parsing, payment and purchase-bill validation).
 - Web 20 (new: payment + TDS marks Paid, advance used later and voided back to Pending, over-settling and cancelling-with-payments refused, supplier balance shown as Cr, statement closing = last running balance).

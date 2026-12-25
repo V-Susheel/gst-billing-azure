@@ -4,6 +4,7 @@ import { toPaise } from '@shared/ledger-rules';
 import { purchaseBillSchema } from '@shared/validation';
 import { todayIso } from '../draft';
 import { NewCustomerDialog } from './NewCustomerDialog';
+import { PartyPicker, sameName } from './PartyPicker';
 import type { Backend, Firm, Party } from '../types';
 
 const RATES = [0, 5, 12, 18, 28, 40];
@@ -26,8 +27,7 @@ export function PurchaseBillDialog({ backend, firm, parties, onPartiesChanged, o
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
-  const supplier = parties.find((p) => p.name.toLowerCase() === supplierText.trim().toLowerCase());
-  const sorted = [...parties].sort((a, b) => Number(b.is_supplier ?? 0) - Number(a.is_supplier ?? 0) || a.name.localeCompare(b.name));
+  const supplier = parties.find((p) => sameName(p.name, supplierText));
 
   let totalText = '';
   try {
@@ -76,6 +76,7 @@ export function PurchaseBillDialog({ backend, firm, parties, onPartiesChanged, o
         backend={backend}
         homeStateCode={firm.state_code}
         role="SUPPLIER"
+        initialName={supplierText.trim()}
         onCancel={() => setAdding(false)}
         onCreated={async (p) => {
           await onPartiesChanged();
@@ -91,11 +92,16 @@ export function PurchaseBillDialog({ backend, firm, parties, onPartiesChanged, o
       <form className="dialog wide" onSubmit={submit}>
         <h2 id="pb-title">Purchase bill</h2>
         <label>Supplier
-          <span className="inline">
-            <input list="pb-suppliers" value={supplierText} onChange={(e) => setSupplierText(e.target.value)} autoFocus placeholder="Type a name…" />
-            <button type="button" className="link" onClick={() => setAdding(true)}>+ New supplier</button>
-          </span>
-          <datalist id="pb-suppliers">{sorted.map((p) => <option key={p.party_id} value={p.name}>{p.gstin ?? ''}</option>)}</datalist>
+          <PartyPicker
+            parties={parties}
+            value={supplierText}
+            onChange={setSupplierText}
+            onPick={(p) => setSupplierText(p.name)}
+            prefer="SUPPLIER"
+            onAddNew={() => setAdding(true)}
+            ariaLabel="Supplier"
+            autoFocus
+          />
         </label>
         <div className="row">
           <label className="grow">Supplier's bill no.<input value={billNo} onChange={(e) => setBillNo(e.target.value)} maxLength={50} /></label>
