@@ -14,6 +14,7 @@ import { NewCustomerDialog } from '../components/NewCustomerDialog';
 import { CancelDialog } from '../components/CancelDialog';
 import { History } from '../components/History';
 import { PaymentDialog } from '../components/PaymentDialog';
+import { PartyPicker, sameName } from '../components/PartyPicker';
 import { STATUS_LABEL, paymentStatus } from '@shared/ledger-rules';
 import type { Backend, DocDetail, FileFormat, Firm, Item, Party } from '../types';
 
@@ -123,7 +124,7 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
 
   const pickCustomer = (name: string) => {
     setCustomerText(name);
-    const party = parties.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+    const party = parties.find((p) => sameName(p.name, name));
     if (!party) {
       update({ partyId: null });
       return;
@@ -315,17 +316,17 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
               <b>Details of Receiver / Billed to:</b>
               {!readOnly && (
                 <span className="customer-pick">
-                  <input
-                    list="customers"
-                    placeholder="Type a customer name…"
+                  <PartyPicker
+                    parties={parties}
                     value={customerText}
-                    onChange={(e) => pickCustomer(e.target.value)}
-                    aria-label="Customer"
-                    className={errors.partyId ? 'invalid' : ''}
+                    onChange={pickCustomer}
+                    onPick={(p) => pickCustomer(p.name)}
+                    prefer="CUSTOMER"
+                    onAddNew={() => setAddingCustomer(true)}
+                    placeholder="Type a customer name…"
+                    ariaLabel="Customer"
+                    invalid={Boolean(errors.partyId)}
                   />
-                  <datalist id="customers">
-                    {parties.map((p) => <option key={p.party_id} value={p.name}>{p.gstin ?? 'Unregistered'}</option>)}
-                  </datalist>
                   <button type="button" className="link" onClick={() => setAddingCustomer(true)}>+ New customer</button>
                 </span>
               )}
@@ -449,6 +450,7 @@ export function InvoiceEditor({ backend, firm, parties, items, start, onPartiesC
         <NewCustomerDialog
           backend={backend}
           homeStateCode={firm.state_code}
+          initialName={parties.some((p) => sameName(p.name, customerText)) ? '' : customerText.trim()}
           onCancel={() => setAddingCustomer(false)}
           onCreated={async (p) => {
             setAddingCustomer(false);

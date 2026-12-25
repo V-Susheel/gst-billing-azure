@@ -97,7 +97,7 @@ export function Ledger({ backend, firm, parties, onPartiesChanged }: {
 
       {dialog?.kind === 'payment' && (
         <PaymentDialog backend={backend} firm={firm} parties={parties} direction={dialog.direction} partyId={dialog.partyId}
-          onCancel={() => setDialog(null)} onDone={done} />
+          onPartiesChanged={onPartiesChanged} onCancel={() => setDialog(null)} onDone={done} />
       )}
       {dialog?.kind === 'allocate' && (
         <PaymentDialog backend={backend} firm={firm} parties={parties} direction={dialog.payment.direction} existing={dialog.payment}

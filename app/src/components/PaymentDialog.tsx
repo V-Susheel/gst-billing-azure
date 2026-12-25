@@ -4,6 +4,8 @@ import { autoAllocate, toPaise } from '@shared/ledger-rules';
 import { ddmmyyyy } from '@shared/invoice';
 import { PAYMENT_MODES, paymentSchema } from '@shared/validation';
 import { todayIso } from '../draft';
+import { NewCustomerDialog } from './NewCustomerDialog';
+import { PartyPicker, sameName } from './PartyPicker';
 import type { Backend, Direction, Firm, OpenItem, Party, PaymentRow } from '../types';
 
 const inr = (rupees: number) => formatINR(Math.round(rupees * 100));
@@ -26,6 +28,8 @@ interface Props {
   focusId?: number;
   /** Allocate the advance left on an earlier payment instead of recording a new one. */
   existing?: PaymentRow;
+  /** Reloads the party list after a new customer/supplier is added here. */
+  onPartiesChanged?: () => Promise<void>;
   onCancel: () => void;
   onDone: (message: string) => void;
 }
@@ -34,10 +38,13 @@ interface Props {
  * Record a payment received (or made) and choose what it settles. By default it settles the
  * oldest unpaid invoices first; amounts can be changed. Anything left over stays as an advance.
  */
-export function PaymentDialog({ backend, firm, parties, direction, partyId, focusId, existing, onCancel, onDone }: Props) {
+export function PaymentDialog({ backend, firm, parties, direction, partyId, focusId, existing, onPartiesChanged, onCancel, onDone }: Props) {
   const received = direction === 'RECEIVED';
   const [partyText, setPartyText] = useState(() => parties.find((p) => p.party_id === (existing?.party_id ?? partyId))?.name ?? '');
-  const party = parties.find((p) => p.name.toLowerCase() === partyText.trim().toLowerCase()) ?? null;
+  const [added, setAdded] = useState<Party | null>(null);
+  const [addingParty, setAddingParty] = useState(false);
+  // Matching ignores case, extra spaces and a trailing full stop ("Hacop Pumps Ltd." = "hacop pumps ltd").
+  const party = [...parties, ...(added ? [added] : [])].find((p) => sameName(p.name, partyText)) ?? null;
   const [date, setDate] = useState(todayIso());
   const [amount, setAmount] = useState('');
   const [tds, setTds] = useState('');
@@ -109,7 +116,11 @@ export function PaymentDialog({ backend, firm, parties, direction, partyId, focu
         onDone(`Advance used. ₹ ${formatINR(r.advancePaise)} of it is still unused.`);
         return;
       }
-      if (!party) throw new Error(received ? 'Choose the customer who paid' : 'Choose the supplier you paid');
+      if (!party) {
+        throw new Error(received
+          ? 'Choose the customer who paid from the suggestions, or add them as a new customer'
+          : 'Choose the supplier you paid from the suggestions, or add them as a new supplier');
+      }
       const parsed = paymentSchema.safeParse({
         firmId: firm.firm_id, partyId: party.party_id, direction, paymentDate: date, amount, tdsAmount: received ? tds || '0' : '0',
         mode, reference, notes, allocations,
@@ -127,6 +138,23 @@ export function PaymentDialog({ backend, firm, parties, direction, partyId, focu
   }
 
   const itemWord = received ? 'invoice' : 'bill';
+  if (addingParty) {
+    return (
+      <NewCustomerDialog
+        backend={backend}
+        homeStateCode={firm.state_code}
+        role={received ? 'CUSTOMER' : 'SUPPLIER'}
+        initialName={partyText.trim()}
+        onCancel={() => setAddingParty(false)}
+        onCreated={async (p) => {
+          setAdded(p);
+          setPartyText(p.name);
+          setAddingParty(false);
+          await onPartiesChanged?.();
+        }}
+      />
+    );
+  }
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="pay-title">
       <form className="dialog wide" onSubmit={submit}>
@@ -137,9 +165,20 @@ export function PaymentDialog({ backend, firm, parties, direction, partyId, focu
         {!existing && (
           <>
             <label>{received ? 'Received from' : 'Paid to'}
-              <input list="pay-parties" value={partyText} onChange={(e) => setPartyText(e.target.value)} autoFocus={!partyText} placeholder="Type a name…" />
-              <datalist id="pay-parties">{parties.map((p) => <option key={p.party_id} value={p.name} />)}</datalist>
+              <PartyPicker
+                parties={[...parties, ...(added && !parties.some((p) => p.party_id === added.party_id) ? [added] : [])]}
+                value={partyText}
+                onChange={setPartyText}
+                onPick={(p) => setPartyText(p.name)}
+                prefer={received ? 'CUSTOMER' : 'SUPPLIER'}
+                onAddNew={() => setAddingParty(true)}
+                ariaLabel={received ? 'Received from' : 'Paid to'}
+                autoFocus={!partyText}
+              />
             </label>
+            {partyText.trim() && !party && (
+              <p className="hint">Not in your list yet: pick a name, or choose “+ Add … as a new {received ? 'customer' : 'supplier'}” at the end of the list.</p>
+            )}
             <div className="row">
               <label>Date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
               <label>Amount {received ? 'received' : 'paid'} (₹)

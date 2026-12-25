@@ -11,13 +11,15 @@ interface Props {
   homeStateCode: string;
   /** Customer (default) or supplier. */
   role?: 'CUSTOMER' | 'SUPPLIER';
+  /** Prefills the name, e.g. what was typed in a payment's party box. */
+  initialName?: string;
   onCancel: () => void;
   onCreated: (p: Party) => void;
 }
 
-export function NewCustomerDialog({ backend, homeStateCode, role = 'CUSTOMER', onCancel, onCreated }: Props) {
+export function NewCustomerDialog({ backend, homeStateCode, role = 'CUSTOMER', initialName = '', onCancel, onCreated }: Props) {
   const word = role === 'SUPPLIER' ? 'supplier' : 'customer';
-  const [form, setForm] = useState({ name: '', gstin: '', stateCode: homeStateCode, billingAddress: '', shippingAddress: '', phone: '' });
+  const [form, setForm] = useState({ name: initialName, gstin: '', stateCode: homeStateCode, billingAddress: '', shippingAddress: '', phone: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
