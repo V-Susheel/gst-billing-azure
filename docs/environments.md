@@ -31,6 +31,7 @@ All commands are PowerShell, from the repository root.
    .\scripts\tf.ps1 -Env dev apply
    ```
    This creates `rg-gstbill-dev` with its own database, API, site, sign-in apps, budget and deploy identity.
+   On a brand-new environment the first apply may stop with *"Provider produced inconsistent final plan … site_config[0].cors"*. That's a known azurerm quirk: the site's address isn't known until the site exists. Everything else was created and saved in the state, so run `plan` and `apply` again and only the Function App is added.
 3. Prepare its database (allow your IP on the new SQL server first, as on Day 1):
    ```powershell
    $S = .\scripts\tf.ps1 -Env dev output -raw sql_server_fqdn
