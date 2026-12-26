@@ -96,6 +96,13 @@ add each value under the environment's **Environment variables** (not secrets; n
 
 `api\scripts\publish-api.ps1` and the manual Static Web Apps deploys are no longer needed; keep them for emergencies.
 
+## Storage sign-in
+
+The Function App signs in to its storage with its managed identity (`AzureWebJobsStorage__accountName`),
+and key access is turned off on the storage account. If a key-based `AzureWebJobsStorage` setting
+appears (some Azure tools add one), the app logs `Unable to access AzureWebJobsStorage …
+AuthenticationFailed` and won't start. The deploy step removes that setting before each upload.
+
 ## What the smoke test checks
 
 API health; `/me` and `/documents` refuse calls without sign-in (401); the page loads; its
