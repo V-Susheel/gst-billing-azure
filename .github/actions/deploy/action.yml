@@ -2,19 +2,47 @@ name: Deploy one environment
 description: Deploys the build to one environment (API, web page, optional demo) and checks it answers.
 
 inputs:
-  artifact: { description: Build artifact name, required: true }
-  client-id: { description: Deploy identity client ID (OIDC), required: true }
-  tenant-id: { description: Entra tenant ID, required: true }
-  subscription-id: { description: Azure subscription ID, required: true }
-  resource-group: { description: Resource group, required: true }
-  function-app-name: { description: Function App, required: true }
-  static-web-app-name: { description: Static Web App for the private site, required: true }
-  demo-site-name: { description: Static Web App for the public demo (production only), required: false, default: "" }
-  site-url: { description: https URL of the private site, required: true }
-  api-base-url: { description: https://<function app>/api, required: true }
-  spa-client-id: { description: Web page client ID, required: true }
-  api-client-id: { description: API client ID, required: true }
-  migrations: { description: New migration files in this push, required: false, default: "" }
+  artifact:
+    description: "Build artifact name"
+    required: true
+  client-id:
+    description: "Deploy identity client ID (OIDC)"
+    required: true
+  tenant-id:
+    description: "Entra tenant ID"
+    required: true
+  subscription-id:
+    description: "Azure subscription ID"
+    required: true
+  resource-group:
+    description: "Resource group"
+    required: true
+  function-app-name:
+    description: "Function App"
+    required: true
+  static-web-app-name:
+    description: "Static Web App for the private site"
+    required: true
+  demo-site-name:
+    description: "Static Web App for the public demo (production only)"
+    required: false
+    default: ""
+  site-url:
+    description: "https URL of the private site"
+    required: true
+  api-base-url:
+    description: "https://<function app>/api"
+    required: true
+  spa-client-id:
+    description: "Web page client ID"
+    required: true
+  api-client-id:
+    description: "API client ID"
+    required: true
+  migrations:
+    description: "New migration files in this push"
+    required: false
+    default: ""
 
 runs:
   using: composite
