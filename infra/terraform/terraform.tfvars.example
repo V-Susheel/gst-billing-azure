@@ -21,3 +21,7 @@ allowed_user_object_ids = [
   "00000000-0000-0000-0000-000000000001", # owner
   "00000000-0000-0000-0000-000000000002", # admin
 ]
+
+# GitHub Actions deploy identity (Day 8). See dev.tfvars.example for github_ids.
+# github_repository = "your-user/gst-billing-azure"
+# github_ids        = { owner_id = 12345678, repository_id = 987654321 }
