@@ -7,7 +7,7 @@
 # read the database, the invoices, or change any infrastructure.
 
 locals {
-  deploy_enabled     = var.github_repository != null
+  deploy_enabled = var.github_repository != null
   # GitHub repositories created after mid-2026 put the owner and repository IDs in the OIDC subject
   # (repo:owner@123/repo@456:...). Those IDs never change or get reused, unlike names.
   github_subject_repo = var.github_ids == null ? var.github_repository : format(
