@@ -1,0 +1,139 @@
+name: deploy
+
+# Build once, deploy to test automatically, then to production after approval (ADR 0005).
+# No passwords or keys are stored in GitHub: each environment signs in to Azure with OpenID
+# Connect, and only jobs running in that GitHub environment are trusted (infra/terraform/deploy.tf).
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "infra/**" # infrastructure is applied with Terraform, not by this workflow
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push waits instead of cancelling one half-way.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build once
+    runs-on: ubuntu-latest
+    outputs:
+      migrations: ${{ steps.migrations.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            api/package-lock.json
+            app/package-lock.json
+
+      - name: API — test and package (production packages only)
+        working-directory: api
+        run: |
+          npm ci
+          npm test
+          npm run build
+          npm prune --omit=dev
+          zip -qr ../api.zip dist host.json package.json node_modules -x 'dist/test/*' 'dist/scripts/*'
+
+      - name: Web page — test and build once for every environment
+        working-directory: app
+        run: |
+          npm ci
+          npm test
+          npm run build:ci
+
+      - name: New database migrations in this push
+        id: migrations
+        run: |
+          base='${{ github.event.before }}'
+          list=''
+          if [ -n "$base" ] && [ "$base" != 0000000000000000000000000000000000000000 ]; then
+            list=$(git diff --name-only "$base" "$GITHUB_SHA" -- db/migrations | xargs -r -n1 basename | paste -sd ' ' -)
+          fi
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+          if [ -n "$list" ]; then
+            {
+              echo "### New database migrations"
+              echo "Run **$list** on the test database before checking test, and on the production database **before approving** production."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.sha }}
+          path: |
+            api.zip
+            app/dist
+            app/dist-demo
+          retention-days: 30
+          if-no-files-found: error
+
+  deploy-test:
+    name: deploy to test
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: test
+      url: ${{ vars.SITE_URL }}
+    permissions:
+      id-token: write # to sign in to Azure with OpenID Connect
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deploy
+        with:
+          artifact: release-${{ github.sha }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          resource-group: ${{ vars.RESOURCE_GROUP }}
+          function-app-name: ${{ vars.FUNCTION_APP_NAME }}
+          static-web-app-name: ${{ vars.STATIC_WEB_APP_NAME }}
+          site-url: ${{ vars.SITE_URL }}
+          api-base-url: ${{ vars.API_BASE_URL }}
+          spa-client-id: ${{ vars.SPA_CLIENT_ID }}
+          api-client-id: ${{ vars.API_CLIENT_ID }}
+          migrations: ${{ needs.build.outputs.migrations }}
+
+  deploy-production:
+    name: deploy to production
+    needs: [build, deploy-test]
+    runs-on: ubuntu-latest
+    # The "production" GitHub environment requires your approval and allows only main.
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deploy
+        with:
+          artifact: release-${{ github.sha }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          resource-group: ${{ vars.RESOURCE_GROUP }}
+          function-app-name: ${{ vars.FUNCTION_APP_NAME }}
+          static-web-app-name: ${{ vars.STATIC_WEB_APP_NAME }}
+          demo-site-name: ${{ vars.DEMO_SITE_NAME }}
+          site-url: ${{ vars.SITE_URL }}
+          api-base-url: ${{ vars.API_BASE_URL }}
+          spa-client-id: ${{ vars.SPA_CLIENT_ID }}
+          api-client-id: ${{ vars.API_CLIENT_ID }}
+          migrations: ${{ needs.build.outputs.migrations }}

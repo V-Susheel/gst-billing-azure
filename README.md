@@ -81,7 +81,7 @@ Guardrails: the SQL database is set to **auto-pause until next month** if the fr
 | 5 | Web app: invoice editor laid out like the Excel sheet, invoices list, public demo mode | ✅ |
 | 6 | Real firms and bank accounts, edit with history, cancel, quotation → proforma → invoice | ✅ |
 | 7 | Ledger: payments against several invoices, TDS, advances, purchase bills, balances and party statements | ✅ |
-| 8 | Test environment + deploy pipeline (GitHub OIDC, approval before production) | ⏳ |
+| 8 | Party picker; test environment + deploy pipeline (OIDC, build once, approval before production, smoke tests) | ✅ |
 | 9 | Yearly archive (Feb–Jan) to GCS with Workload Identity Federation | ⏳ |
 | 10 | Monitoring, backups, restore drill, go-live | ⏳ |
 

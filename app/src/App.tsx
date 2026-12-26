@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DEMO, liveConfig } from './config';
+import { DEMO, loadLiveConfig } from './config';
 import type { Auth } from './auth';
 import { demoBackend } from './backend/demo';
 import { ApiError, liveBackend } from './backend/live';
@@ -28,7 +28,7 @@ export function App() {
       }
       let auth: Auth | null = null;
       try {
-        const cfg = liveConfig();
+        const cfg = await loadLiveConfig();
         const { startAuth } = await import('./auth'); // not needed (or downloaded) by the demo
         auth = await startAuth(cfg);
         if (!auth.account) {

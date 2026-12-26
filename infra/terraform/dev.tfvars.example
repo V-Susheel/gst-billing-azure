@@ -1,0 +1,25 @@
+# The test environment (Day 8). Copy to dev.tfvars (git-ignored) and fill in.
+# Same subscription as prod. Keep `location` the same as prod: all free SQL databases in a
+# subscription must be in one region.
+
+environment         = "dev"
+location            = "centralindia"
+functions_location  = "centralindia"
+
+sql_admin_login     = "you@example.com"
+sql_admin_object_id = "00000000-0000-0000-0000-000000000000"
+
+budget_amount       = 5
+budget_start_date   = "2026-12-01T00:00:00Z"
+alert_emails        = ["you@example.com"]
+
+# Only you test; the owner keeps using production.
+allowed_user_object_ids = [
+  "00000000-0000-0000-0000-000000000002", # admin (you)
+]
+
+# The test API also accepts the page running on your PC (npm run dev).
+dev_cors_origins = ["http://localhost:5173"]
+
+# GitHub Actions jobs in the "test" environment of this repository may deploy here.
+github_repository = "your-user/gst-billing-azure"
