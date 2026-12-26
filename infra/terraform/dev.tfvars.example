@@ -23,3 +23,5 @@ dev_cors_origins = ["http://localhost:5173"]
 
 # GitHub Actions jobs in the "test" environment of this repository may deploy here.
 github_repository = "your-user/gst-billing-azure"
+# From "gh api repos/<owner>/<repo> --jq \"{owner_id: .owner.id, repository_id: .id}\"" (needed for repos created after mid-2026)
+# github_ids = { owner_id = 12345678, repository_id = 987654321 }

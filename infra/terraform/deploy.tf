@@ -8,6 +8,13 @@
 
 locals {
   deploy_enabled     = var.github_repository != null
+  # GitHub repositories created after mid-2026 put the owner and repository IDs in the OIDC subject
+  # (repo:owner@123/repo@456:...). Those IDs never change or get reused, unlike names.
+  github_subject_repo = var.github_ids == null ? var.github_repository : format(
+    "%s@%d/%s@%d",
+    split("/", var.github_repository)[0], var.github_ids.owner_id,
+    split("/", var.github_repository)[1], var.github_ids.repository_id,
+  )
   github_environment = coalesce(var.github_environment, var.environment == "prod" ? "production" : "test")
 }
 
@@ -31,7 +38,7 @@ resource "azuread_application_federated_identity_credential" "github" {
   description    = "GitHub Actions, ${var.github_repository}, environment ${local.github_environment}"
   audiences      = ["api://AzureADTokenExchange"]
   issuer         = "https://token.actions.githubusercontent.com"
-  subject        = "repo:${var.github_repository}:environment:${local.github_environment}"
+  subject        = "repo:${local.github_subject_repo}:environment:${local.github_environment}"
 }
 
 # Publish code to the Function App (az functionapp deploy).

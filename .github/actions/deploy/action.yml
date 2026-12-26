@@ -73,13 +73,28 @@ runs:
       shell: bash
       run: echo "::warning::This push adds database migrations (${{ inputs.migrations }}). Make sure they ran on this environment's database."
 
+    # Flex Consumption: config-zip has the Flex-specific upload path. A brand-new or sleeping app
+    # can answer the first upload with a 502 while it starts, so try up to 3 times.
     - name: Deploy the API
       shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        APP: ${{ inputs.function-app-name }}
       run: |
-        az functionapp deploy \
-          --resource-group "${{ inputs.resource-group }}" \
-          --name "${{ inputs.function-app-name }}" \
-          --src-path release/api.zip --type zip --only-show-errors
+        for attempt in 1 2 3; do
+          echo "Upload attempt $attempt"
+          if az functionapp deployment source config-zip -g "$RG" -n "$APP" \
+               --src release/api.zip --timeout 600 --only-show-errors; then
+            exit 0
+          fi
+          [ "$attempt" = 3 ] && break
+          echo "::warning::Upload attempt $attempt failed; retrying in 45 seconds"
+          sleep 45
+        done
+        echo "Last deployment log:"
+        az functionapp log deployment show -g "$RG" -n "$APP" -o table 2>/dev/null || true
+        echo "::error::The API could not be deployed to $APP"
+        exit 1
 
     - name: Write this environment's settings into the web page
       shell: bash

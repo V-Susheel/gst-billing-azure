@@ -16,6 +16,16 @@ All commands are PowerShell, from the repository root.
 
 ## 1. Create the test environment (once)
 
+GitHub repositories created after mid-2026 sign in to Azure with an ID-based subject
+(`repo:<owner>@<owner_id>/<repo>@<repo_id>:environment:test`), so Terraform needs the two numbers:
+
+```powershell
+gh api repos/<your-user>/gst-billing-azure --jq "{owner_id: .owner.id, repository_id: .id}"
+```
+
+Put them in both `dev.tfvars` and `terraform.tfvars` as
+`github_ids = { owner_id = <owner_id>, repository_id = <repository_id> }`.
+
 1. Copy the examples and fill them in:
    ```powershell
    copy infra\terraform\dev.tfvars.example     infra\terraform\dev.tfvars
@@ -24,7 +34,7 @@ All commands are PowerShell, from the repository root.
    notepad infra\terraform\backend-dev.hcl
    ```
    - `backend-dev.hcl`: the same storage account as `backend.hcl`, with `key = "dev.terraform.tfstate"`.
-   - `dev.tfvars`: same `location` as production (all free SQL databases in a subscription share one region), your own object ID only, and `github_repository = "<your-user>/gst-billing-azure"`.
+   - `dev.tfvars`: same `location` as production (all free SQL databases in a subscription share one region), your own object ID only, `github_repository = "<your-user>/gst-billing-azure"`, and `github_ids` (below).
 2. Create it:
    ```powershell
    .\scripts\tf.ps1 -Env dev plan

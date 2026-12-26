@@ -119,6 +119,15 @@ variable "github_repository" {
   }
 }
 
+variable "github_ids" {
+  description = "Numeric GitHub owner and repository IDs. Required when the repository uses immutable OIDC subjects (all repositories created after mid-2026): the deploy log shows them as repo:owner@<owner_id>/repo@<repository_id>."
+  type = object({
+    owner_id      = number
+    repository_id = number
+  })
+  default = null
+}
+
 variable "github_environment" {
   description = "GitHub environment whose jobs may deploy here. Defaults to \"production\" for prod and \"test\" otherwise."
   type        = string
