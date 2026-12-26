@@ -1,0 +1,88 @@
+name: Deploy one environment
+description: Deploys the build to one environment (API, web page, optional demo) and checks it answers.
+
+inputs:
+  artifact: { description: Build artifact name, required: true }
+  client-id: { description: Deploy identity client ID (OIDC), required: true }
+  tenant-id: { description: Entra tenant ID, required: true }
+  subscription-id: { description: Azure subscription ID, required: true }
+  resource-group: { description: Resource group, required: true }
+  function-app-name: { description: Function App, required: true }
+  static-web-app-name: { description: Static Web App for the private site, required: true }
+  demo-site-name: { description: Static Web App for the public demo (production only), required: false, default: "" }
+  site-url: { description: https URL of the private site, required: true }
+  api-base-url: { description: https://<function app>/api, required: true }
+  spa-client-id: { description: Web page client ID, required: true }
+  api-client-id: { description: API client ID, required: true }
+  migrations: { description: New migration files in this push, required: false, default: "" }
+
+runs:
+  using: composite
+  steps:
+    - name: Check this environment's settings
+      shell: bash
+      env:
+        VALUES: ${{ inputs.client-id }}|${{ inputs.resource-group }}|${{ inputs.function-app-name }}|${{ inputs.static-web-app-name }}|${{ inputs.site-url }}|${{ inputs.api-base-url }}
+      run: |
+        case "|$VALUES|" in *"||"*)
+          echo "::error::Some GitHub environment variables are empty. Run scripts/set-github-vars.ps1 for this environment (docs/environments.md)."
+          exit 1;;
+        esac
+
+    - uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.artifact }}
+        path: release
+
+    - uses: azure/login@v2
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ inputs.tenant-id }}
+        subscription-id: ${{ inputs.subscription-id }}
+
+    - name: Database reminder
+      if: inputs.migrations != ''
+      shell: bash
+      run: echo "::warning::This push adds database migrations (${{ inputs.migrations }}). Make sure they ran on this environment's database."
+
+    - name: Deploy the API
+      shell: bash
+      run: |
+        az functionapp deploy \
+          --resource-group "${{ inputs.resource-group }}" \
+          --name "${{ inputs.function-app-name }}" \
+          --src-path release/api.zip --type zip --only-show-errors
+
+    - name: Write this environment's settings into the web page
+      shell: bash
+      working-directory: app
+      env:
+        SITE_TENANT_ID: ${{ inputs.tenant-id }}
+        SITE_SPA_CLIENT_ID: ${{ inputs.spa-client-id }}
+        SITE_API_CLIENT_ID: ${{ inputs.api-client-id }}
+        SITE_API_BASE_URL: ${{ inputs.api-base-url }}
+      run: node scripts/write-site-config.mjs --dir ../release/app/dist
+
+    # The deployment token is read here with the deploy identity and never stored in GitHub.
+    - name: Deploy the web page
+      shell: bash
+      run: |
+        token=$(az staticwebapp secrets list --name "${{ inputs.static-web-app-name }}" \
+          --resource-group "${{ inputs.resource-group }}" --query properties.apiKey -o tsv)
+        echo "::add-mask::$token"
+        npx --yes @azure/static-web-apps-cli@2 deploy release/app/dist \
+          --deployment-token "$token" --env production --no-use-keychain
+
+    - name: Deploy the public demo
+      if: inputs.demo-site-name != ''
+      shell: bash
+      run: |
+        token=$(az staticwebapp secrets list --name "${{ inputs.demo-site-name }}" \
+          --resource-group "${{ inputs.resource-group }}" --query properties.apiKey -o tsv)
+        echo "::add-mask::$token"
+        npx --yes @azure/static-web-apps-cli@2 deploy release/app/dist-demo \
+          --deployment-token "$token" --env production --no-use-keychain
+
+    - name: Smoke test
+      shell: bash
+      run: bash scripts/smoke-test.sh "${{ inputs.api-base-url }}" "${{ inputs.site-url }}"

@@ -1,0 +1,6 @@
+# Copy to backend-dev.hcl (git-ignored). Same state storage as prod, separate state file.
+resource_group_name  = "rg-gstbill-tfstate"
+storage_account_name = "stgstbilltfstateXXXXX"
+container_name       = "tfstate"
+key                  = "dev.terraform.tfstate"
+use_azuread_auth     = true

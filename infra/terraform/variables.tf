@@ -107,3 +107,20 @@ variable "create_demo_site" {
   type        = bool
   default     = true
 }
+
+variable "github_repository" {
+  description = "owner/repo allowed to deploy this environment from GitHub Actions, e.g. \"your-user/gst-billing-azure\". Leave null to skip the deploy identity."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.github_repository == null || can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", var.github_repository))
+    error_message = "Use the form owner/repo."
+  }
+}
+
+variable "github_environment" {
+  description = "GitHub environment whose jobs may deploy here. Defaults to \"production\" for prod and \"test\" otherwise."
+  type        = string
+  default     = null
+}

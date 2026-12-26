@@ -10,11 +10,12 @@
   "scripts": {
     "dev": "vite",
     "dev:demo": "vite --mode demo",
-    "build": "tsc --noEmit && vite build && node scripts/write-swa-config.mjs",
-    "build:demo": "tsc --noEmit && vite build --mode demo && node scripts/write-swa-config.mjs --demo",
+    "build": "tsc --noEmit && vite build && node scripts/write-site-config.mjs",
+    "build:demo": "tsc --noEmit && vite build --mode demo && node scripts/write-site-config.mjs --demo",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --dir src"
+    "test": "vitest run --dir src",
+    "build:ci": "tsc --noEmit && vite build --outDir dist && vite build --mode demo --outDir dist-demo && node scripts/write-site-config.mjs --dir dist-demo --demo"
   },
   "dependencies": {
     "@azure/msal-browser": "^5.32.0",
