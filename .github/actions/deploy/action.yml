@@ -73,26 +73,44 @@ runs:
       shell: bash
       run: echo "::warning::This push adds database migrations (${{ inputs.migrations }}). Make sure they ran on this environment's database."
 
-    # Flex Consumption: config-zip has the Flex-specific upload path. A brand-new or sleeping app
-    # can answer the first upload with a 502 while it starts, so try up to 3 times.
+    # The app signs in to its storage with its managed identity (AzureWebJobsStorage__accountName).
+    # Some Azure tools add a key-based AzureWebJobsStorage connection string; key access is turned
+    # off on the storage account, so that setting breaks the app. Remove it if it ever appears.
+    - name: Keep storage sign-in identity-based
+      shell: bash
+      env:
+        RG: ${{ inputs.resource-group }}
+        APP: ${{ inputs.function-app-name }}
+      run: |
+        has=$(az functionapp config appsettings list -g "$RG" -n "$APP" \
+          --query "length([?name=='AzureWebJobsStorage'])" -o tsv)
+        if [ "$has" != "0" ]; then
+          echo "::warning::Removing the key-based AzureWebJobsStorage setting from $APP (identity-based sign-in is used)"
+          az functionapp config appsettings delete -g "$RG" -n "$APP" \
+            --setting-names AzureWebJobsStorage -o none
+          sleep 30
+        else
+          echo "Storage sign-in is identity-based"
+        fi
+
+    # Flex Consumption: config-zip uploads the package once; the smoke test waits for the app.
     - name: Deploy the API
       shell: bash
       env:
         RG: ${{ inputs.resource-group }}
         APP: ${{ inputs.function-app-name }}
       run: |
-        for attempt in 1 2 3; do
-          echo "Upload attempt $attempt"
-          if az functionapp deployment source config-zip -g "$RG" -n "$APP" \
-               --src release/api.zip --timeout 600 --only-show-errors; then
-            exit 0
-          fi
-          [ "$attempt" = 3 ] && break
-          echo "::warning::Upload attempt $attempt failed; retrying in 45 seconds"
-          sleep 45
-        done
-        echo "Last deployment log:"
-        az functionapp log deployment show -g "$RG" -n "$APP" -o table 2>/dev/null || true
+        if az functionapp deployment source config-zip -g "$RG" -n "$APP" \
+             --src release/api.zip --timeout 600 --only-show-errors; then
+          exit 0
+        fi
+        # The upload often lands even when the CLI's status check after it fails.
+        status=$(az functionapp log deployment show -g "$RG" -n "$APP" -o tsv --query "[].message" 2>/dev/null || true)
+        echo "$status" | tail -n 30
+        if echo "$status" | grep -q "Uploaded package to storage successfully"; then
+          echo "::warning::The package was uploaded but the CLI could not confirm the app status; the smoke test will check it"
+          exit 0
+        fi
         echo "::error::The API could not be deployed to $APP"
         exit 1
 
